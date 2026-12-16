@@ -4,8 +4,8 @@ import android.content.Context
 import java.time.LocalDate
 
 /** Interface simples para integrar os eventos do jogo às missões diárias. */
-class DailyMissionManager(context: Context) {
-    private val repository = DailyMissionRepository(context)
+class DailyMissionManager(context: Context, skipRedundantWrites: Boolean = false) {
+    private val repository = DailyMissionRepository(context, skipRedundantWrites)
 
     fun today(): DailyMission = repository.getToday()
 

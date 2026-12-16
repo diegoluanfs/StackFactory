@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -36,7 +35,7 @@ fun bannerHeightDp(context: Context, widthDp: Int): Int =
 fun BannerAd(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val widthDp = LocalConfiguration.current.screenWidthDp.coerceAtLeast(1)
+    val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1).coerceAtLeast(1)
     var failedLoads by remember { mutableIntStateOf(0) }
     val adView = remember(context, widthDp) {
         AdView(context).apply {

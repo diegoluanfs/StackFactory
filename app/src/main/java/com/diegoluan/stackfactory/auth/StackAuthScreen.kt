@@ -2,10 +2,18 @@ package com.diegoluan.stackfactory.auth
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -65,82 +72,81 @@ private fun StackFactorySplash() {
 
 @Composable
 private fun StackLoginScreen(controller: StackAuthController) {
-    Box(Modifier.fillMaxSize().background(Color(0xFF080C20))) {
-        Image(
-            painter = painterResource(R.drawable.stackfactory_arte_abertura),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(Color(0x4407091A), Color(0xBB07091A), Color(0xF507091A))
-                )
-            )
-        )
+    StackLoginContent(
+        busy = controller.busy, error = controller.error, collision = controller.accountCollision,
+        onGoogle = controller::signInWithGoogle, onGuest = controller::signInAsGuest,
+        onOffline = controller::useOfflineMode, onExisting = controller::enterExistingGoogleAccount,
+        onKeepGuest = controller::dismissCollision
+    )
+}
+
+/** Same composable in the app and in UI tests; callbacks are supplied by the real controller. */
+@Composable
+internal fun StackLoginContent(
+    busy: Boolean, error: String?, collision: Boolean,
+    onGoogle: () -> Unit, onGuest: () -> Unit, onOffline: () -> Unit,
+    onExisting: () -> Unit, onKeepGuest: () -> Unit
+) {
+    val cyan = Color(0xFF75E9FF)
+    val muted = Color(0xFFB7C7DD)
+    Box(Modifier.fillMaxSize().background(Color(0xFF080F20)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.Bottom,
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("SEU PROGRESSO, SEU JOGO", color = Color.White,
-                fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Text("Escolha como deseja entrar. Visitantes podem vincular o Google depois.",
-                color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center,
-                fontSize = 13.sp)
-            Spacer(Modifier.height(24.dp))
-            Button(
-                onClick = { controller.signInWithGoogle() },
-                enabled = !controller.busy,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text("Continuar com Google", color = Color(0xFF172139), fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = { controller.signInAsGuest() },
-                enabled = !controller.busy,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text("Jogar como visitante", color = Color.White, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { controller.useOfflineMode() },
-                enabled = !controller.busy
-            ) {
-                Text("Continuar offline, sem backup", color = Color.White.copy(alpha = 0.9f))
-            }
-            if (controller.busy) {
-                Spacer(Modifier.height(14.dp))
-                CircularProgressIndicator(color = Color(0xFF47E9FF))
-            }
-            controller.error?.let { message ->
-                Spacer(Modifier.height(14.dp))
-                Text(message, color = Color(0xFFFFD6BA), fontSize = 12.sp,
-                    textAlign = TextAlign.Center)
-            }
-            if (controller.accountCollision) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { controller.enterExistingGoogleAccount() },
-                    enabled = !controller.busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Entrar na conta Google existente", color = Color.White)
+            Image(painterResource(R.drawable.stackfactory_arte_abertura), null,
+                Modifier.fillMaxWidth().height(172.dp).clip(RoundedCornerShape(18.dp)),
+                contentScale = ContentScale.Fit)
+            Text("STACK FACTORY", color = cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 2.sp)
+            Text("Sua próxima conquista", color = Color.White, fontWeight = FontWeight.Bold,
+                fontSize = 26.sp, textAlign = TextAlign.Center)
+            Text("Entre com Google para usar sua conta ou comece como visitante.", color = muted,
+                fontSize = 14.sp, textAlign = TextAlign.Center)
+            Column(Modifier.fillMaxWidth().background(Color(0xFF132139), RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF304560), RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("ACESSO À CONTA", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Button(onClick = onGoogle, enabled = !busy && !collision,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_google"),
+                    colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = Color(0xFF0B182B))) {
+                    Text("Continuar com Google", fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { controller.dismissCollision() }) {
-                    Text("Permanecer como visitante", color = Color.White)
+                OutlinedButton(onClick = onGuest, enabled = !busy && !collision,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_guest")) {
+                    Text("Jogar como visitante", color = Color.White)
+                }
+                TextButton(onClick = onOffline, enabled = !busy && !collision,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_offline")) {
+                    Text("Continuar offline, sem backup", color = muted, textAlign = TextAlign.Center)
+                }
+                if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).testTag("sf_login_busy"), color = cyan)
+                error?.let { Text(it, color = Color(0xFFFFC5A3), fontSize = 13.sp, modifier = Modifier.testTag("sf_login_error")) }
+                if (collision) {
+                    Text("Escolha como continuar. Não combinamos perfis automaticamente.", color = muted, fontSize = 13.sp)
+                    Button(onClick = onExisting, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_existing")) { Text("Entrar na conta Google existente") }
+                    OutlinedButton(onClick = onKeepGuest, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_keep_guest")) { Text("Permanecer como visitante", color = Color.White) }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text("O login não ativa as estatísticas opcionais nem altera seu saldo Lumis.",
-                color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp,
-                textAlign = TextAlign.Center)
+            Text("O login não ativa estatísticas opcionais nem altera o saldo local de Lumis.",
+                color = muted, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Confirmation reused by the actual menu and the isolated UI regression. */
+@Composable
+internal fun AccountSignOutDialog(guest: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Sair da conta?") },
+        text = { Text(if (guest) "Sem vínculo com Google, talvez não seja possível recuperar o perfil visitante. O progresso local permanece no aparelho."
+            else "Você poderá entrar novamente com Google. O progresso local permanece no aparelho.") },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("sf_logout_confirm")) { Text("Sair", color = Color(0xFFFFC48D)) } },
+        dismissButton = { Column(horizontalAlignment = Alignment.End) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("sf_logout_cancel")) { Text("Cancelar", color = Color(0xFF75E9FF)) }
+            TextButton(onClick = onDelete, modifier = Modifier.testTag("sf_logout_delete")) { Text("Excluir conta", color = Color(0xFFFFBDBD)) }
+        } }, containerColor = Color(0xFF132139), titleContentColor = Color.White, textContentColor = Color(0xFFDAE4F2))
 }

@@ -7,7 +7,7 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 
-class DailyMissionRepository(context: Context) {
+class DailyMissionRepository(context: Context, private val skipRedundantWrites: Boolean = false) {
 
     private val preferences = context.applicationContext.getSharedPreferences(
         "stack_factory_daily_missions",
@@ -116,6 +116,10 @@ class DailyMissionRepository(context: Context) {
             }
         )
 
+        // Only skip identical progress on an already incomplete mission.
+        // Date rollover, completion and streak still use their original durable commit.
+        if (skipRedundantWrites && newProgress == mission.progress) return mission
+
         val completedNow = newProgress >= mission.target
 
         val editor = preferences.edit()
@@ -171,22 +175,12 @@ class DailyMissionRepository(context: Context) {
      */
     private fun generate(date: LocalDate): DailyMission {
 
-        val missions = listOf(
-            MissionType.STACK_BLOCKS to 2,
-            MissionType.FINISH_GAMES to 2,
-            MissionType.STACK_BLOCKS to 3,
-            MissionType.REACH_SCORE to 3,
-            MissionType.FINISH_GAMES to 3,
-            MissionType.STACK_BLOCKS to 4,
-            MissionType.REACH_SCORE to 5
-        )
-
         val index = Math.floorMod(
             date.toEpochDay(),
-            missions.size.toLong()
+            MISSIONS.size.toLong()
         ).toInt()
 
-        val (type, target) = missions[index]
+        val (type, target) = MISSIONS[index]
 
         return DailyMission(
             date = date,
@@ -198,6 +192,16 @@ class DailyMissionRepository(context: Context) {
     }
 
     private companion object {
+        private val MISSIONS = listOf(
+            MissionType.STACK_BLOCKS to 2,
+            MissionType.FINISH_GAMES to 2,
+            MissionType.STACK_BLOCKS to 3,
+            MissionType.REACH_SCORE to 3,
+            MissionType.FINISH_GAMES to 3,
+            MissionType.STACK_BLOCKS to 4,
+            MissionType.REACH_SCORE to 5
+        )
+
         const val KEY_DATE = "date"
         const val KEY_PROGRESS = "progress"
         const val KEY_COMPLETED = "completed"

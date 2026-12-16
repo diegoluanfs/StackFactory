@@ -1,5 +1,6 @@
 package com.diegoluan.stackfactory.audio
 
+import androidx.core.content.edit
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -16,7 +17,7 @@ import com.diegoluan.stackfactory.R
 class GameAudioController(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("stackfactory_audio", Context.MODE_PRIVATE)
-    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
     var musicEnabled: Boolean = prefs.getBoolean("music_enabled", true)
@@ -72,7 +73,8 @@ class GameAudioController(context: Context) {
         null
     }
 
-    private val soundPool = SoundPool.Builder()
+    private val soundPool: SoundPool? = try {
+        SoundPool.Builder()
         .setMaxStreams(3)
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -81,15 +83,22 @@ class GameAudioController(context: Context) {
                 .build()
         )
         .build()
+    } catch (error: Exception) {
+        Log.w(TAG, "Sound effects unavailable", error)
+        null
+    }
 
     private var impactId: Int = 0
     private var impactReady = false
 
     init {
-        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
-            if (sampleId == impactId && status == 0) impactReady = true
-        }
-        impactId = soundPool.load(appContext, R.raw.stack_impact, 1)
+        try {
+            soundPool?.setOnLoadCompleteListener { _, sampleId, status ->
+                if (sampleId == impactId && status == 0) impactReady = true
+            }
+        } catch (error: Exception) { Log.w(TAG, "Impact listener unavailable", error) }
+        impactId = try { soundPool?.load(appContext, R.raw.stack_impact, 1) ?: 0 }
+        catch (error: Exception) { Log.w(TAG, "Impact sound unavailable", error); 0 }
     }
 
     fun onResume() {
@@ -116,7 +125,7 @@ class GameAudioController(context: Context) {
 
     fun setMusicEnabled(enabled: Boolean) {
         musicEnabled = enabled
-        prefs.edit().putBoolean("music_enabled", enabled).apply()
+        prefs.edit { putBoolean("music_enabled", enabled) }
         if (enabled) startMusicIfAppropriate() else {
             pauseMusic()
             abandonFocus()
@@ -125,13 +134,13 @@ class GameAudioController(context: Context) {
 
     fun setEffectsEnabled(enabled: Boolean) {
         effectsEnabled = enabled
-        prefs.edit().putBoolean("effects_enabled", enabled).apply()
+        prefs.edit { putBoolean("effects_enabled", enabled) }
     }
 
     /** Chamado uma vez após um encaixe válido; não influencia a física. */
     fun playBlockImpact() {
         if (released || !effectsEnabled || !resumed || adInFront || !impactReady) return
-        soundPool.play(impactId, EFFECT_VOLUME, EFFECT_VOLUME, 1, 0, 1.0f)
+        soundPool?.play(impactId, EFFECT_VOLUME, EFFECT_VOLUME, 1, 0, 1.0f)
     }
 
     private fun startMusicIfAppropriate() {
@@ -146,11 +155,12 @@ class GameAudioController(context: Context) {
     }
 
     private fun requestFocus(): Boolean {
+        val manager = audioManager ?: return false
         val result = if (Build.VERSION.SDK_INT >= 26) {
-            audioManager.requestAudioFocus(focusRequest!!)
+            manager.requestAudioFocus(focusRequest!!)
         } else {
             @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
+            manager.requestAudioFocus(
                 focusListener,
                 AudioManager.STREAM_MUSIC,
                 AudioManager.AUDIOFOCUS_GAIN
@@ -171,10 +181,10 @@ class GameAudioController(context: Context) {
     private fun abandonFocus() {
         if (!focusHeld) return
         if (Build.VERSION.SDK_INT >= 26) {
-            audioManager.abandonAudioFocusRequest(focusRequest!!)
+            audioManager?.abandonAudioFocusRequest(focusRequest!!)
         } else {
             @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(focusListener)
+            audioManager?.abandonAudioFocus(focusListener)
         }
         focusHeld = false
     }
@@ -185,7 +195,7 @@ class GameAudioController(context: Context) {
         abandonFocus()
         released = true
         player?.release()
-        soundPool.release()
+        soundPool?.release()
     }
 
     private companion object {

@@ -1,0 +1,4 @@
+Available verified baseline paths: 167/359
+Applied paths: 172
+Verified application, reapplication and rollback byte-for-byte for available subset.
+Missing historical paths: 192. Full manifest requires 364 paths on Windows.

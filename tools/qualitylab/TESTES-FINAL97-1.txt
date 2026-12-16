@@ -1,0 +1,11 @@
+DIAGNOSTIC unavailable: adb_state unavailable
+DIAGNOSTIC unavailable: boot unavailable
+DIAGNOSTIC unavailable: storage unavailable
+DIAGNOSTIC unavailable: pm unavailable
+DIAGNOSTIC unavailable: install_log unavailable
+REUSE: exact installed APK com.diegoluan.stackfactory
+RECOVERED: exact installed APK after timeout com.diegoluan.stackfactory
+----------------------------------------------------------------------
+Ran 119 tests in 5.477s
+
+OK

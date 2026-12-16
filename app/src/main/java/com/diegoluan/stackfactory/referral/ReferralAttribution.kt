@@ -1,5 +1,6 @@
 package com.diegoluan.stackfactory.referral
 
+import androidx.core.content.edit
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.Intent
@@ -84,7 +85,7 @@ object ReferralAttribution {
                         }
                     } else {
                         if (responseCode == InstallReferrerClient.InstallReferrerResponse.FEATURE_NOT_SUPPORTED) {
-                            prefs(app).edit().putBoolean(CAPTURE_COMPLETE, true).apply()
+                            prefs(app).edit { putBoolean(CAPTURE_COMPLETE, true) }
                         }
                         Log.i(TAG, "Serviço Play Install Referrer: resposta $responseCode")
                         runCatching { client.endConnection() }
@@ -124,7 +125,7 @@ object ReferralAttribution {
     fun bindToFirstUid(context: Context, uid: String): Boolean {
         val stored = prefs(context).getString(BOUND_FIRST_UID, null)
         if (stored != null) return stored == uid
-        prefs(context).edit().putString(BOUND_FIRST_UID, uid).apply()
+        prefs(context).edit { putString(BOUND_FIRST_UID, uid) }
         return true
     }
 
@@ -134,10 +135,10 @@ object ReferralAttribution {
     }
 
     fun clearPending(context: Context, reason: String) {
-        prefs(context).edit().remove(PENDING_CODE).putString(ERROR, reason).apply()
+        prefs(context).edit { remove(PENDING_CODE); putString(ERROR, reason) }
     }
 
     fun saveError(context: Context, reason: String) {
-        prefs(context).edit().putString(ERROR, reason.take(120)).apply()
+        prefs(context).edit { putString(ERROR, reason.take(120)) }
     }
 }

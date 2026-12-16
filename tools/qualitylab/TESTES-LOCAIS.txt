@@ -1,0 +1,64 @@
+StackFactory Hybrid/RC 9.7 — local validation
+Prior post-9.5 manifest: 353 paths. Reconstructed from supplied original source review and sequential kits: 161 available baseline paths, all match manifest (normalized LF where historically allowed). 192 unavailable prior paths remain enforced on Windows. New gate: 355 paths, 8 changed/new payload files (2 new). Local subset 163 paths: apply, reapply, restore exact bytes passed. No actual Android SDK/ADB/Gradle/Windows/Play account available. No production approval.
+Kotlin JVM: actual CoreHarness + HybridHarness compiled with kotlinc using SapeCore, MovingBlockStep, DedicatedCore, HybridPolicy. Includes 10,000 random hybrid resolutions, pressure, handoff, consumed-tap safety and existing deterministic movement tests. Pure JVM only; Android SurfaceView not compiled here.
+DEDICATED_CORE_OK checks=14409
+HYBRID_CORE_OK checks=10682 combined=25091
+
+Python unittest results:
+test_benchmark_uses_compositor (test_delivery.DeliveryTests.test_benchmark_uses_compositor) ... ok
+test_debug_reference_only (test_delivery.DeliveryTests.test_debug_reference_only) ... ok
+test_dedicated_loop_bypasses_compose_motion (test_delivery.DeliveryTests.test_dedicated_loop_bypasses_compose_motion) ... ok
+test_manifest (test_delivery.DeliveryTests.test_manifest) ... ok
+test_release_candidate_not_published (test_delivery.DeliveryTests.test_release_candidate_not_published) ... ok
+test_renderer_cache_and_surface (test_delivery.DeliveryTests.test_renderer_cache_and_surface) ... ok
+test_budget (test_hybrid.EngineEvidenceTests.test_budget) ... ok
+test_bundle_structure (test_hybrid.EngineEvidenceTests.test_bundle_structure) ... ok
+test_failure_during_capture (test_hybrid.EngineEvidenceTests.test_failure_during_capture) ... ok
+test_fallback (test_hybrid.EngineEvidenceTests.test_fallback) ... ok
+test_legacy_not_hybrid (test_hybrid.EngineEvidenceTests.test_legacy_not_hybrid) ... ok
+test_missing_manifest (test_hybrid.EngineEvidenceTests.test_missing_manifest) ... ok
+test_no_samples (test_hybrid.EngineEvidenceTests.test_no_samples) ... ok
+test_recreated (test_hybrid.EngineEvidenceTests.test_recreated) ... ok
+test_stable (test_hybrid.EngineEvidenceTests.test_stable) ... ok
+test_switch (test_hybrid.EngineEvidenceTests.test_switch) ... ok
+test_warmup_switch_allowed (test_hybrid.EngineEvidenceTests.test_warmup_switch_allowed) ... ok
+test_app_layer_only (test_hybrid.ReleaseIdentityTests.test_app_layer_only) ... ok
+test_debug_blocked (test_hybrid.ReleaseIdentityTests.test_debug_blocked) ... ok
+test_release_identity (test_hybrid.ReleaseIdentityTests.test_release_identity) ... ok
+test_ambiguous (test_presentation.PresentationTests.test_ambiguous) ... ok
+test_ambiguous_aliases (test_presentation.PresentationTests.test_ambiguous_aliases) ... ok
+test_android37_alias (test_presentation.PresentationTests.test_android37_alias) ... ok
+test_compare (test_presentation.PresentationTests.test_compare) ... ok
+test_delta_is_not_presentation (test_presentation.PresentationTests.test_delta_is_not_presentation) ... ok
+test_duplicate_bucket (test_presentation.PresentationTests.test_duplicate_bucket) ... ok
+test_global_is_not_layer (test_presentation.PresentationTests.test_global_is_not_layer) ... ok
+test_insufficient (test_presentation.PresentationTests.test_insufficient) ... ok
+test_mismatch (test_presentation.PresentationTests.test_mismatch) ... ok
+test_missing_hist (test_presentation.PresentationTests.test_missing_hist) ... ok
+test_other_app (test_presentation.PresentationTests.test_other_app) ... ok
+test_quantile (test_presentation.PresentationTests.test_quantile) ... ok
+test_select_surface_not_window (test_presentation.PresentationTests.test_select_surface_not_window) ... ok
+test_valid_timeline (test_presentation.PresentationTests.test_valid_timeline) ... ok
+test_wrong_layer (test_presentation.PresentationTests.test_wrong_layer) ... ok
+test_zero_timeline_is_unavailable (test_presentation.PresentationTests.test_zero_timeline_is_unavailable) ... ok
+test_apply_reapply_restore (test_validate.IntegrityTests.test_apply_reapply_restore) ... ok
+test_binary_not_normalized (test_validate.IntegrityTests.test_binary_not_normalized) ... ok
+test_changed_unrelated_blocks (test_validate.IntegrityTests.test_changed_unrelated_blocks) ... ok
+test_corrupt_payload_blocks (test_validate.IntegrityTests.test_corrupt_payload_blocks) ... ok
+test_missing_unchanged_blocks (test_validate.IntegrityTests.test_missing_unchanged_blocks) ... ok
+test_mixed_state_blocks (test_validate.IntegrityTests.test_mixed_state_blocks) ... ok
+test_preview (test_validate.IntegrityTests.test_preview) ... ok
+test_restore_refuses_new_edits (test_validate.IntegrityTests.test_restore_refuses_new_edits) ... ok
+test_traversal (test_validate.IntegrityTests.test_traversal) ... ok
+test_failure_code (test_validate.ParserTests.test_failure_code) ... ok
+test_failure_summary (test_validate.ParserTests.test_failure_summary) ... ok
+test_pass (test_validate.ParserTests.test_pass) ... ok
+test_pause_markers (test_validate.ParserTests.test_pause_markers) ... ok
+test_regression_coverage (test_validate.ParserTests.test_regression_coverage) ... ok
+test_wrong_count (test_validate.ParserTests.test_wrong_count) ... ok
+test_zero_tests (test_validate.ParserTests.test_zero_tests) ... ok
+
+----------------------------------------------------------------------
+Ran 52 tests in 0.041s
+
+OK

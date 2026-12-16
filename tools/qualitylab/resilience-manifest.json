@@ -1,0 +1,1127 @@
+{
+  "expected": {
+    "app/src/main/assets/quaternius/LICENSE_a.txt": [
+      "e8dbf915a2b82229913e301a0787696611241bdefec4832bc084f54161db1efe"
+    ],
+    "app/src/main/assets/quaternius/LICENSE_b.txt": [
+      "e8dbf915a2b82229913e301a0787696611241bdefec4832bc084f54161db1efe"
+    ],
+    "app/src/main/assets/quaternius/LICENSE_nature.txt": [
+      "120710e542c3ebaf83856c4eb55b4a1e680593b39302eba7fdc5d942dfe78c58"
+    ],
+    "app/src/main/assets/quaternius/a_boots_0.sfq": [
+      "102ad2336cf08122796d6ca3acc938d0f3ca5eb1b9b078559ff6da7add4a2329"
+    ],
+    "app/src/main/assets/quaternius/a_boots_0_idle.sfa": [
+      "294d77de0e9f03623a65223aaa591fa6a102ce4f4e0fdb07e9883da24d15e9c1"
+    ],
+    "app/src/main/assets/quaternius/a_boots_0_wave.sfa": [
+      "4169b221806e232c6b65112a2f9eede11c427d43fa9c3ddbba1b6b2df40f8515"
+    ],
+    "app/src/main/assets/quaternius/a_boots_1.sfq": [
+      "f3f4f4fbf33d1289b6da3f79f0207f79f8202c5915eb14a440688d323b2b2e44"
+    ],
+    "app/src/main/assets/quaternius/a_boots_1_idle.sfa": [
+      "02a750064715516a925beca55682fcb9c2d80c1462d8851299830ad3f2e49a68"
+    ],
+    "app/src/main/assets/quaternius/a_boots_1_wave.sfa": [
+      "a929072867bd53713e0eeaba12ff3dde56fd14fc48bad6a72440de4ae929a712"
+    ],
+    "app/src/main/assets/quaternius/a_boots_2.sfq": [
+      "97c0a61a83fce3d5539249e47dcd9213d392410f325c0766c9761fb182b2537d"
+    ],
+    "app/src/main/assets/quaternius/a_boots_2_idle.sfa": [
+      "059eeabc8c72f24b04997adcc72ce40f7a76901e87910e5bcd33c51c7905301b"
+    ],
+    "app/src/main/assets/quaternius/a_boots_2_wave.sfa": [
+      "2738b0cdf38722730db4569dfb8c148e6a84ad38ce65f828813f747bf976aaaf"
+    ],
+    "app/src/main/assets/quaternius/a_boots_3.sfq": [
+      "3081cc8c24573c10b110889e8cf1c47474f120c06f85a9eab61a81b65d345037"
+    ],
+    "app/src/main/assets/quaternius/a_boots_3_idle.sfa": [
+      "bcc1fd484259eb7f575521265e7c049e68b89d7e9bbe3a17f18a2519688b25cf"
+    ],
+    "app/src/main/assets/quaternius/a_boots_3_wave.sfa": [
+      "40063f3e812394530c0cb4e436cdcb2b3692482493ec2ad95b3cdbccee3f189e"
+    ],
+    "app/src/main/assets/quaternius/a_boots_4.sfq": [
+      "9bb2a4e7f26d7d282e30c9ddd660dc1b91f82eb78cc5936db566c77526ef9057"
+    ],
+    "app/src/main/assets/quaternius/a_boots_4_idle.sfa": [
+      "46e425ad049952545032f42014a8e3aa1299ecfbdc63acef6ff7054f673489ef"
+    ],
+    "app/src/main/assets/quaternius/a_boots_4_wave.sfa": [
+      "9cd9384d01afd04b8107e19401c8ae7ad6981c8d67c2da0e3b49540ade1336a3"
+    ],
+    "app/src/main/assets/quaternius/a_head_0.sfq": [
+      "2613eddbe460d4bc143d010ffad42fafa963eae0342deba57d3a6bb5a02c762c"
+    ],
+    "app/src/main/assets/quaternius/a_head_0_idle.sfa": [
+      "669aaa0b88c8c3d318f41542de6ee0719c2a33968bcca827e76c50183df037f5"
+    ],
+    "app/src/main/assets/quaternius/a_head_0_wave.sfa": [
+      "a29f5d196c3e4da3cca394710a4b6ccb0768f0ba19ad9b8feeb98edb6b1e4eda"
+    ],
+    "app/src/main/assets/quaternius/a_head_1.sfq": [
+      "5f794fdf9b6ccab23581e1777835b74ae0e7ecfb27e318f5ddcf37a2b9d20a41"
+    ],
+    "app/src/main/assets/quaternius/a_head_1_idle.sfa": [
+      "ccda57942ed282833866be68be8575a4d515dca3bb140d928243f55b60cc4f1b"
+    ],
+    "app/src/main/assets/quaternius/a_head_1_wave.sfa": [
+      "ad7d38774f5b2e1537adab6cf8e5247c39d82df4fddc373df3a64311f9fc5cbd"
+    ],
+    "app/src/main/assets/quaternius/a_head_2.sfq": [
+      "9fa5e6f31ea7b7be828182ea29a188a6468f10cbe07d0889cb264760a5b88f76"
+    ],
+    "app/src/main/assets/quaternius/a_head_2_idle.sfa": [
+      "bcda50982e51cec7a244da76368d5117bcab072998f3b6c8154b8454f6525fad"
+    ],
+    "app/src/main/assets/quaternius/a_head_2_wave.sfa": [
+      "b5b324013566cfa37e281809d8f46da50de35680c98b9a28a932265835ad1595"
+    ],
+    "app/src/main/assets/quaternius/a_head_3.sfq": [
+      "942db4a75d01cd34e599310e4efa4fa4f0680fbd974355d860e0bcaa4db6c92b"
+    ],
+    "app/src/main/assets/quaternius/a_head_3_idle.sfa": [
+      "806e84dee6a7fd479001fe58c236b004f73fa580536d1c0f88f00eafed753a8b"
+    ],
+    "app/src/main/assets/quaternius/a_head_3_wave.sfa": [
+      "e065f4557425b1bc91caf81ea21a46d222e35e0aa0de66f8164f3cb01d1c7277"
+    ],
+    "app/src/main/assets/quaternius/a_head_4.sfq": [
+      "5b05b41c430ae5d96713e51c8b0177766c74773397a8087fce21e34489e0140d"
+    ],
+    "app/src/main/assets/quaternius/a_head_4_idle.sfa": [
+      "816324c1d533f758a06d3342809a337bc2369faef9df547ae187f30d1f059ddc"
+    ],
+    "app/src/main/assets/quaternius/a_head_4_wave.sfa": [
+      "e9d242234d906005d110a69f7958e45f1c4acd902733bb952a9646380429a7c4"
+    ],
+    "app/src/main/assets/quaternius/a_legs_0.sfq": [
+      "a6971a5e2ab831ed2829ee4ff5f2e785aeee8fd1a86ab85a54ba67a2d6b988d7"
+    ],
+    "app/src/main/assets/quaternius/a_legs_0_idle.sfa": [
+      "9e88c364faebbe7740be3a5220ec3967f511bdb9e5c11cdd1565dfe5950aa986"
+    ],
+    "app/src/main/assets/quaternius/a_legs_0_wave.sfa": [
+      "b04002d26675a9f7fa6cc2523ebe555d3f995787d646d779a1dbc1249cd07c78"
+    ],
+    "app/src/main/assets/quaternius/a_legs_1.sfq": [
+      "b20ef8f14d13012aeb96dcc7cfe7ce2fe487e6d83561d83f2c15ab4ded60f954"
+    ],
+    "app/src/main/assets/quaternius/a_legs_1_idle.sfa": [
+      "3eef6e40ce8c4007d4308925baae544a90712f4cbf5f389c7047da8bdf7c44cf"
+    ],
+    "app/src/main/assets/quaternius/a_legs_1_wave.sfa": [
+      "4f54a5a9a93d3deea50eb4801ae885f7c19e0987b8731afa147af422313db133"
+    ],
+    "app/src/main/assets/quaternius/a_legs_2.sfq": [
+      "1b9385eb36a182ccfa41d60898f9d9b9219656cdcaf4b0c17539ec4202e081a9"
+    ],
+    "app/src/main/assets/quaternius/a_legs_2_idle.sfa": [
+      "e8cc3bf34087f60d458d3e6a0613e743b8130cee111abb3cd72c5eef98ee2617"
+    ],
+    "app/src/main/assets/quaternius/a_legs_2_wave.sfa": [
+      "5da5e110ca26eafd06d4bfdb64f97e35e30df5028c241be36f780df07add1a98"
+    ],
+    "app/src/main/assets/quaternius/a_legs_3.sfq": [
+      "a649143933490a270a07da4e6b7b91f2c840a4aaa02e3093df543166445bbce0"
+    ],
+    "app/src/main/assets/quaternius/a_legs_3_idle.sfa": [
+      "dedf9bf8b7bdcad5cba737c02fbfb1cb7a5e8eb99a02052c859a943c4eacdf5b"
+    ],
+    "app/src/main/assets/quaternius/a_legs_3_wave.sfa": [
+      "c1a00e7e178f4b25db550d7eb309b3072163c6b07f2acf2f0a36c3a60ab506fd"
+    ],
+    "app/src/main/assets/quaternius/a_legs_4.sfq": [
+      "5565797728dbd19a60d3fd0ea5f29faaccba6a4a12235d96c74d98d4fe0f0ae7"
+    ],
+    "app/src/main/assets/quaternius/a_legs_4_idle.sfa": [
+      "2ee98a545d4284c12093cfb05ccbf92a3a63ef937b9482da09e34e9efd9e5a67"
+    ],
+    "app/src/main/assets/quaternius/a_legs_4_wave.sfa": [
+      "97bc6d003377fa848695bfdb8dd2db7e6f0e64f93f6c164228aaa3d7ef4fd0f3"
+    ],
+    "app/src/main/assets/quaternius/a_top_0.sfq": [
+      "f67ee8646a9805eca4644425d8bff5a1423c57054857f36b01064278a1df5838"
+    ],
+    "app/src/main/assets/quaternius/a_top_0_idle.sfa": [
+      "8343515e8a75d55e4ebae1f3c978aca0af4bbe6c9d0159ff0ac73dc666c436dd"
+    ],
+    "app/src/main/assets/quaternius/a_top_0_wave.sfa": [
+      "1e56f2296cc6add79125e5da4fa408dee41c41a65620a508cc44beed07a1b9e5"
+    ],
+    "app/src/main/assets/quaternius/a_top_1.sfq": [
+      "c2195348cf8bcf2f1ebf168eae56a8bd9362f0404c2d39d8d93ceadb0eb034f9"
+    ],
+    "app/src/main/assets/quaternius/a_top_1_idle.sfa": [
+      "73dff8b78c5286a10cca940807ff5be3af1b151dd2144b912876a43549fb70eb"
+    ],
+    "app/src/main/assets/quaternius/a_top_1_wave.sfa": [
+      "284e97e9bf6e06f52ad6f5bdb7c09fa65c80f28853c556b90097f3be001a0927"
+    ],
+    "app/src/main/assets/quaternius/a_top_2.sfq": [
+      "9aada43e2ffd743097d66892321c97a9319c0a1f861c78ea9cbf754e2770763b"
+    ],
+    "app/src/main/assets/quaternius/a_top_2_idle.sfa": [
+      "9957aa1469b53b1d0cc7b653a6c4e0f03c78e2087325cb0b738d9484e6eeb79b"
+    ],
+    "app/src/main/assets/quaternius/a_top_2_wave.sfa": [
+      "9b22f77ed4afc70254c9f85132d57d2696d356b8e28a6cd405fe667a42056b76"
+    ],
+    "app/src/main/assets/quaternius/a_top_3.sfq": [
+      "5875fca1aec7cb67f45dfc2579369ea20fd8b8701c35b6bbfbb842b3985cd3c3"
+    ],
+    "app/src/main/assets/quaternius/a_top_3_idle.sfa": [
+      "48e847803f0261b94a95b40818e989b8abc12f36eaab7c8e59a737b4c19ce5ac"
+    ],
+    "app/src/main/assets/quaternius/a_top_3_wave.sfa": [
+      "65d34a80a78483a49d6a34d7cae290501e88dd9e4189c29f17f13fa2b96e7293"
+    ],
+    "app/src/main/assets/quaternius/a_top_4.sfq": [
+      "fd3703a52ae7b50a1f148b8fb9e40cad5c1e4fcbd0b0fe24ba0515070b436b3c"
+    ],
+    "app/src/main/assets/quaternius/a_top_4_idle.sfa": [
+      "8d370c2c1a7a11d562793e0bc96f26593651aee241adba299fa076baab1d5006"
+    ],
+    "app/src/main/assets/quaternius/a_top_4_wave.sfa": [
+      "fbebc44d52319b88743f6397a5ddb8429801e4d55ef493a15a20892b046c3dee"
+    ],
+    "app/src/main/assets/quaternius/b_boots_0.sfq": [
+      "cb5f0b31025183dd5f7e66659e7dad5001e01b9f48e590a48fb13490c64eebfd"
+    ],
+    "app/src/main/assets/quaternius/b_boots_0_idle.sfa": [
+      "30c296d92f2aca0f3bc9b97fc60fcc1ea0e8cb04eb38b1101a0410a6bb5b3458"
+    ],
+    "app/src/main/assets/quaternius/b_boots_0_wave.sfa": [
+      "a1e89171093bccb53b16b145388a697a7f4e465b70bc2817748f439684370c9c"
+    ],
+    "app/src/main/assets/quaternius/b_boots_1.sfq": [
+      "bbda7ed8317a93240424d76f38c37d589ef63c77eb1ef674d520a99bbf1206bb"
+    ],
+    "app/src/main/assets/quaternius/b_boots_1_idle.sfa": [
+      "dba434dc0915587985b7d6fa5e0732b758c06a822b2fbf3522cb81cb5f97deb5"
+    ],
+    "app/src/main/assets/quaternius/b_boots_1_wave.sfa": [
+      "dc02a0cf66a2506920d0bbb22f25efc675e25ca85516c6c6e4a85455c80d7210"
+    ],
+    "app/src/main/assets/quaternius/b_boots_2.sfq": [
+      "35cc4416f64a4e622c4cf3bcc3deeff1c94036b92b0a470a9243c27a2cec3043"
+    ],
+    "app/src/main/assets/quaternius/b_boots_2_idle.sfa": [
+      "a3b79d370fc63844f7448e47d971098aa7b1f6d1e3a1af07adcb88330abdcd24"
+    ],
+    "app/src/main/assets/quaternius/b_boots_2_wave.sfa": [
+      "b498f5c4082d77021eee4bf686c99602d56effcd83ec2e8afb23a0850d9f088c"
+    ],
+    "app/src/main/assets/quaternius/b_boots_3.sfq": [
+      "6ee449e516d6cb522451c696902d64985c6129790c1e2ba71f5f938c2d82db49"
+    ],
+    "app/src/main/assets/quaternius/b_boots_3_idle.sfa": [
+      "4b7ba39dcdc6b0590e833eeeb3e598c50d18a4f39e05123d19c4d4f3cb67343f"
+    ],
+    "app/src/main/assets/quaternius/b_boots_3_wave.sfa": [
+      "2254f0dff8caf7dbd4c0ddebe2e86fe1c6eaae1c7d877390872df4a4c95e5b2b"
+    ],
+    "app/src/main/assets/quaternius/b_boots_4.sfq": [
+      "f1f7e145685641c51bb41bc20a2ce34d0361d08b1426730ae50089f961077aa3"
+    ],
+    "app/src/main/assets/quaternius/b_boots_4_idle.sfa": [
+      "07738737fa900857c5ab38dab0a36baec511f0c91b7b3953ecbf3eb0b66ed912"
+    ],
+    "app/src/main/assets/quaternius/b_boots_4_wave.sfa": [
+      "f56cb8d2dc3fe2085edabb86c6e096b3a7e50379348c1cc6ac0867acad4cc788"
+    ],
+    "app/src/main/assets/quaternius/b_head_0.sfq": [
+      "763f382a566a70197d338529319412dfd99d207081f0751c1d38efa9852d0c6d"
+    ],
+    "app/src/main/assets/quaternius/b_head_0_idle.sfa": [
+      "bfdccf2e097903eeccdda26e0e5d48dd729739a51bf9a5d74e1e3c36e03a5a4d"
+    ],
+    "app/src/main/assets/quaternius/b_head_0_wave.sfa": [
+      "ddf8ab66ba082d6e123a458793debeb7a4f7f911a495a5d1446c015af7053b1f"
+    ],
+    "app/src/main/assets/quaternius/b_head_1.sfq": [
+      "422515354dc2d4eb11b04ab6f21f7afba275553220ef1ab924e615663faa92ce"
+    ],
+    "app/src/main/assets/quaternius/b_head_1_idle.sfa": [
+      "e7f14fbfea5d5c765a026dc874f1f0f1e5faf9a384a826777beaa29c936e6b8d"
+    ],
+    "app/src/main/assets/quaternius/b_head_1_wave.sfa": [
+      "6c50ae04db0e4b327fc706bc028764ddf7d4bc4058f0b5801295ba1315b55be1"
+    ],
+    "app/src/main/assets/quaternius/b_head_2.sfq": [
+      "8a3a6c3c56b98d902e68a0a8e92a11b5bfcf0ec39fb3ff6fba0a35d93dcca1e5"
+    ],
+    "app/src/main/assets/quaternius/b_head_2_idle.sfa": [
+      "2faa73875077f6e29564ffe69169959965e497c82df0ca427dc7dc38bd2ab6ce"
+    ],
+    "app/src/main/assets/quaternius/b_head_2_wave.sfa": [
+      "f40409f21eb82cbd406e5f6a2a956ec34972a2a24949cd0b0753a0473f2c7321"
+    ],
+    "app/src/main/assets/quaternius/b_head_3.sfq": [
+      "71864ed3b99613135b47966b0640b0a335af9dfbf0f6cdcbc54b0ffa5c23455b"
+    ],
+    "app/src/main/assets/quaternius/b_head_3_idle.sfa": [
+      "7859f0c3949207af881543c7b201af2abd9a3232b70f61de1127737a2949ff80"
+    ],
+    "app/src/main/assets/quaternius/b_head_3_wave.sfa": [
+      "4cb7eba6c047723017d55d102e0d23f972afe73d63051fd7bdc9b79654072a06"
+    ],
+    "app/src/main/assets/quaternius/b_head_4.sfq": [
+      "7339362dda4ad4e74359684da1c48a21e2b84df1bfee46ccfce6a942146f7fcc"
+    ],
+    "app/src/main/assets/quaternius/b_head_4_idle.sfa": [
+      "232490e1bbccd6ffcc43186f1652ac09f57de0ecdd66b9e30ba32064eeb9d6ac"
+    ],
+    "app/src/main/assets/quaternius/b_head_4_wave.sfa": [
+      "d5b6bd07977310c4bc735ebf7ce8fe84c5871715cf99f1e5d6c4650eae83e173"
+    ],
+    "app/src/main/assets/quaternius/b_legs_0.sfq": [
+      "3bcddf235b71399d93f477ba0ffe4bc18a80bd338a9ca1a5c25c461626f9b9cc"
+    ],
+    "app/src/main/assets/quaternius/b_legs_0_idle.sfa": [
+      "c0e85e9d1ba38e9226ec6adfc9d1005737f2644ddd722386f8834acf5b59c38d"
+    ],
+    "app/src/main/assets/quaternius/b_legs_0_wave.sfa": [
+      "a7b847f8368ecd166e3c2a0f4e79fe7da121325d464a9073ff0302fa89413d26"
+    ],
+    "app/src/main/assets/quaternius/b_legs_1.sfq": [
+      "b467ea325aa1cb55e43c8c88b9333da5d6e7b3e82dc154da9efbacc4259d7b52"
+    ],
+    "app/src/main/assets/quaternius/b_legs_1_idle.sfa": [
+      "2e877b83642fa543298dc070cc97aa307de5010ff107d870fbdb5ef8e6c5ed45"
+    ],
+    "app/src/main/assets/quaternius/b_legs_1_wave.sfa": [
+      "c910cca2cff2f61cc4ebc3e98fc1a82a5b2fccbfd222fcd331d2b4bdb92f8e20"
+    ],
+    "app/src/main/assets/quaternius/b_legs_2.sfq": [
+      "2d6e481d4c37a67dddfa92c50f38dd8a591488abac0d6b5809dd51ef7c56bdba"
+    ],
+    "app/src/main/assets/quaternius/b_legs_2_idle.sfa": [
+      "dafb4293a50144697e0dd2921def7de02a6e1676aec7d1aca7b018952cc3026e"
+    ],
+    "app/src/main/assets/quaternius/b_legs_2_wave.sfa": [
+      "e628d6400fe62bc415483aabcc29a8d42502b0184398d807f5377cc102790e48"
+    ],
+    "app/src/main/assets/quaternius/b_legs_3.sfq": [
+      "cf217d5e650193fea870cc37ea805a141e903625eadd362147cf5d2dee641ed9"
+    ],
+    "app/src/main/assets/quaternius/b_legs_3_idle.sfa": [
+      "c6a28302b98cc07a81d3850994b1f1a52373de2502314074cd2877f568e9aaca"
+    ],
+    "app/src/main/assets/quaternius/b_legs_3_wave.sfa": [
+      "7ef870745ae019073233e04d9c64a718a76eb4e3ba2b13b9aa102e1dd013fc39"
+    ],
+    "app/src/main/assets/quaternius/b_legs_4.sfq": [
+      "a1efc05586dfc380a6be7d7316c00dae1bc2ccdda5969def3593f02f3ca3da7c"
+    ],
+    "app/src/main/assets/quaternius/b_legs_4_idle.sfa": [
+      "dd4cd0f482aae8888c75336a1089729e787cd54a57d2e23f8babd017e069f14a"
+    ],
+    "app/src/main/assets/quaternius/b_legs_4_wave.sfa": [
+      "5e78b143ed077d0a5c3fcbaaa0767be6655ef147191540b626c8067c3e4cc786"
+    ],
+    "app/src/main/assets/quaternius/b_top_0.sfq": [
+      "2886496fc823600f148c43be494c29c183ac4b408e8bff24bb6bc502cfa6619f"
+    ],
+    "app/src/main/assets/quaternius/b_top_0_idle.sfa": [
+      "1852823ec5aabace474f5d7fe81a26b71a17e59d5738b211423f75ad3bf537b2"
+    ],
+    "app/src/main/assets/quaternius/b_top_0_wave.sfa": [
+      "9df2dd7a630a2795533b1f17740dd1469a769c2b39b19484da940f129c0a72bc"
+    ],
+    "app/src/main/assets/quaternius/b_top_1.sfq": [
+      "1898f7ea834e8e9e054d0e466670ac046b5fcf628090700039b37d6fd748c9d3"
+    ],
+    "app/src/main/assets/quaternius/b_top_1_idle.sfa": [
+      "9af788eed06975906a03d0519af306a59c9800d42edaaf945bd6cc2b039b92c2"
+    ],
+    "app/src/main/assets/quaternius/b_top_1_wave.sfa": [
+      "564d73d5efdbe0607ba750a4146799666ede9c14bd0a00b6045a468f77ed3b92"
+    ],
+    "app/src/main/assets/quaternius/b_top_2.sfq": [
+      "ac5aaf98e5ebfb45e4e4dcdf513e9ce649d3d92719454df2561e678522cb155d"
+    ],
+    "app/src/main/assets/quaternius/b_top_2_idle.sfa": [
+      "106558d4350937ef26e225a1818ed6519f588973e50d537a27215419c2c6c912"
+    ],
+    "app/src/main/assets/quaternius/b_top_2_wave.sfa": [
+      "0f8c2e998cd60aa7e6b33e5e56653353abcbdd3fa1386dc543b168431f6dc102"
+    ],
+    "app/src/main/assets/quaternius/b_top_3.sfq": [
+      "1e1cb0f4ce7f490ef932fe953c4d7f6733b037a2e802f99f7909b026ef479457"
+    ],
+    "app/src/main/assets/quaternius/b_top_3_idle.sfa": [
+      "b8e3c278726ce13762f2cfff7d9038e5d53cee37d9b3ccec48f77fab888b48d0"
+    ],
+    "app/src/main/assets/quaternius/b_top_3_wave.sfa": [
+      "64cf1ec800574c2dac7dceb4f8641d2fda24a15e5334fd4ded5acac6f1d07709"
+    ],
+    "app/src/main/assets/quaternius/b_top_4.sfq": [
+      "158a53397a2ae7a4e6b1b1d619106a7025a746265d3efa354fa1d612d4851750"
+    ],
+    "app/src/main/assets/quaternius/b_top_4_idle.sfa": [
+      "16d918cae1051987b25e6d868683352ed487e047b49e936156c70184ac101067"
+    ],
+    "app/src/main/assets/quaternius/b_top_4_wave.sfa": [
+      "68bf1cd2ca5631a96e0f0905eaa2681d147390dddbb3614125e629cb7712ab8d"
+    ],
+    "app/src/main/assets/quaternius/manifest.json": [
+      "43e30dc6fa1e812c8e18855ff263f5097ea53d49d8d0aa40b3c283255dc172a7"
+    ],
+    "app/src/main/assets/quaternius/motion-manifest.json": [
+      "901520e928c32b5c93b4bdb762bff2a26ccf4b56e49766b03f20e6f316d508f7"
+    ],
+    "app/src/main/assets/quaternius/scene_desert.png": [
+      "d996ec7c450ab75bfe1f6ac00302d03c686b0369076885fc8ffa54a9c1a2a8a5"
+    ],
+    "app/src/main/assets/quaternius/scene_forest.png": [
+      "948f3ee41b1658b768a532a2312cd95dcf49fd8660172e45b7ca812f8dc39b92"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarCatalog.kt": [
+      "cd1ec38640aeae92f3eb1483e6189363f292d808123ec3ada1afd2f31a931425"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarCollections.kt": [
+      "0c5b8fb910d5225a55665f819453a29705cee462c857048907a38ecddfe3264c"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarCollectionsScreen.kt": [
+      "c516cac9c21e25be542108c76ab3fbe31e884a2b5787a705949b467e8ae5dccf"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarMesh.kt": [
+      "0027da32c9d3450d0a98e610e9fd36060770cea3f37ca8e92811e1f3196efd6b"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/QuaterniusAccessories.kt": [
+      "8adf0ab6bbe57deb84f503561dfe18b8300bae45bb29845b4734306248cbf3a8"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/QuaterniusMotion.kt": [
+      "c400aaadc4c433721bc6d373f762a5cf7df82711ea6e3489a52d08d4c03aa9c7"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/lumis/LumisRepository.kt": [
+      "911746905a3a7d820141d5a3b1bc18b2a8f569623eab2cfdbb4796013968c84e"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/QuaterniusMeshTest.kt": [
+      "0ea407649fbdd83280e569e351585544f378b080661b1c7f77e36ab2179c79d1"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/QuaterniusMotionTest.kt": [
+      "64e9c0b968f35d6d102c6b121291a042346c1cc7de74f9b7e7990357299af3f3"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_acc_badge.png": [
+      "0d60aa1fc4f8ef2c6daaf4764fabfec19d17f010686ed7591f2ee6f810adc0ad"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_acc_core.png": [
+      "c4e165a9908b578820a781cdba3707b23aff10898f43dfef11d87353d3acb020"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_acc_glasses.png": [
+      "b548041b8ebe99855d2c7ff17def4889a548812f1014db54ee26eb3c934b0374"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_acc_none.png": [
+      "1dd9f8b2b708c5b33955351bcb2a30689f34e0eeb1dea185176bcc1672f3a738"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_acc_pack.png": [
+      "972af5c5a897663a778609e241cdd1fe3a597f79096a576fb3778ea4e1a9b53e"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_body_a.png": [
+      "1dd9f8b2b708c5b33955351bcb2a30689f34e0eeb1dea185176bcc1672f3a738"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_body_b.png": [
+      "7b49dd401209d7fae30d90728cb211ec8d03ccb6ffcaa778aadbcb900deba54c"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_boots_basic.png": [
+      "c62b93ff5f5a88807652230ead7bbefbe7b90ca84676e1b976c9ecd7b5456028"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_boots_cyber.png": [
+      "1ca733aef640fa4447d72925e627c7746b642d10a14fc25ab51dad8b8f973127"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_boots_gold.png": [
+      "8ff943534d47a86780b5144356a91871b9fde992eb91aa324b09836ad3b0243b"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_boots_sport.png": [
+      "e76c0e77d1c0ea43aca36a8bd08e6fda1aec9a18eabcb32818518a95b13f7da3"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_boots_work.png": [
+      "ff0397c02c0bd64399d5de5ff9c2133b1e0998d5319634d7c51ecd8339319e81"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_head_basic.png": [
+      "c3e2667ab397c352da0330b32ee3b6a63ed22a9250fe827556f7a97a0647794b"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_head_cap.png": [
+      "5c2deabbadeae0015af0e89629b0963f2f3f1a91e39f32a111aec3425d0e7a66"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_head_helmet.png": [
+      "3c9ac863a28c7598aeb2553563a9f6458c01593b391df6a9d92912ca4353dbd9"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_head_space.png": [
+      "77e359b7b12566ef8c501ca691dcffb50dbad069eb52ee57167889f84a9baed0"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_head_visor.png": [
+      "9034794e99ac69146908d78c0eca61823f74edcd7957a908f2c4de547c35553a"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_legs_basic.png": [
+      "a612bebfb9dda54e3371a18ddd423cc53a2566ef25a1316583b6da62003214fa"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_legs_cargo.png": [
+      "9befee2c82d23f40c2b246b2424529fee5cf12d151a3c51750f0415e5ccb4114"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_legs_cyber.png": [
+      "7eeb8377fee6fc830d0c8ff41a18d7452747510b51fbb0569041d44aad444d2a"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_legs_gold.png": [
+      "fb79053739ffc315b129f7a51ae648a4d4f5404adcba9135df2655b7dac38996"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_legs_tech.png": [
+      "77f09548620cd1acd49c903bf4469c4d7fd657455b163c5cbbeb90b48edfb856"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_scene_desert.png": [
+      "a10d6711febb58023090f55ba485e597dcdf1e785f5cbad4d929c4097e3f4cc7"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_scene_factory.png": [
+      "1dd9f8b2b708c5b33955351bcb2a30689f34e0eeb1dea185176bcc1672f3a738"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_scene_forest.png": [
+      "51a202e0b409e2ec58ffb4f79f1b7846eaf53a6ab343fd39f3fd7197388841c6"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_scene_neon.png": [
+      "779f7f1ef56549afd73a9995741bd92fe5b690955ded351437ac08baeddebf10"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_scene_space.png": [
+      "1d3c3b3a31fbec1d2caf5fd83d7aca280b488ad9f31ed439515ea3e0b2b756c3"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_top_basic.png": [
+      "eb66c6191e5e998ed65ca84b221706581cb874b05ba2543f50742f7c14ba21fe"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_top_cyber.png": [
+      "4b93d3176f401433480c418292231e7d86f2e07a33c31815fd05dc56e81e033f"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_top_explorer.png": [
+      "ba6d05920ffe74b582af4f94c5e42063e7f31c8be65d74d311708c5b024bb9b1"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_top_gold.png": [
+      "0ed611b291c943fb9649b8e943771dad8b2f514c2213590eda74d4beded282ef"
+    ],
+    "app/src/main/assets/quaternius/thumb_a_top_industrial.png": [
+      "ccfd65a1f30f42025c8b2e3299c0299a1f0a40a223b8bedd73bd792bd6d4c651"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_acc_badge.png": [
+      "42d2440d81580303153d3d6250c628caa008d21bdbf09eb610e353cd743294b1"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_acc_core.png": [
+      "eb22781f4863aea13a58b56362fca494aa0ee9529497cbc2c06d6397b6e4f19d"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_acc_glasses.png": [
+      "50e18f9337f2b27e303551acbe6ff061cdebe923a6981448bd74c94471f5c713"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_acc_none.png": [
+      "7b49dd401209d7fae30d90728cb211ec8d03ccb6ffcaa778aadbcb900deba54c"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_acc_pack.png": [
+      "1dfb7bc3747eaadb905d141aca80290d0f117b065c1a2b8aa1bf6d04e216d0b1"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_body_a.png": [
+      "1dd9f8b2b708c5b33955351bcb2a30689f34e0eeb1dea185176bcc1672f3a738"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_body_b.png": [
+      "7b49dd401209d7fae30d90728cb211ec8d03ccb6ffcaa778aadbcb900deba54c"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_boots_basic.png": [
+      "c9fecf871c0e616bac165a6366b8d21b95e725bc25c1d91a8af20c6e1d3d422f"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_boots_cyber.png": [
+      "71c5260bee4527886c89174cfee57ca792ae7cd52b58128cdacba8129ef05a2a"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_boots_gold.png": [
+      "8cd04dc5a970e4e6c62317ca55675d1f13f41e1a6e84d3019b57159b4c08f467"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_boots_sport.png": [
+      "de04b171713107701f51e9def9424b29a177a7fe0bc8cf577cc99b04f4b6c068"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_boots_work.png": [
+      "c098f4a728cf8c7dfa89de4aec9da5c3ab6cb5f4093327029a0f960936ede936"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_head_basic.png": [
+      "045ac324d18ef307dc6bbd41aeccd97b749f2dfe3a52c85c444470cc349620e6"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_head_cap.png": [
+      "4f88f9f311ca0de1606ff67ed08cef1e1c9c4ce2a1cf4343e81f1f2b9bb9981e"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_head_helmet.png": [
+      "ca2346bf5e95640d190e05300ad5aa7d686d52ea98f72c5a97d5751e68999b80"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_head_space.png": [
+      "be2c750534b95fed927d18d4c28606dfc556558da82b120452170307a541180c"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_head_visor.png": [
+      "f6f04a586aafb546af4f50fb2f8fa125f14d2317b03d2fe43fbaef7574be5fa2"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_legs_basic.png": [
+      "61de1c0e607940e4acb9ee6066fed5b3076c4c6062a72d19baad0fca0b020c97"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_legs_cargo.png": [
+      "632184574169850443e7e9d80a8b88127af1248be83bf9801fa33995bd954b6a"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_legs_cyber.png": [
+      "c9e5a8f7f644ebe4a2e7a56124fcff81ee98b9d807b064bd8d520e4c0e6f820e"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_legs_gold.png": [
+      "714d342b19ebb5b10f5189a39219127ec5785ffe401be8316e804879dd22b2b5"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_legs_tech.png": [
+      "129ba6d6af097294b7f8a23377347a5ec89fcccf1582a57ae543cea770cd3b84"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_scene_desert.png": [
+      "48d0eb96c401cbaa2a1a06134c3eb3778b92f48013129337ca59f251c64a0ebe"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_scene_factory.png": [
+      "7b49dd401209d7fae30d90728cb211ec8d03ccb6ffcaa778aadbcb900deba54c"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_scene_forest.png": [
+      "1cc109978d05da2f8cc5043f6f15dac2f6838d8077924c2d77d417608b93e146"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_scene_neon.png": [
+      "5c7d880068928a2950bdd4c57103b95069830db996e19f7f5fcc3d34177d2a2a"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_scene_space.png": [
+      "b210db90cb599d7642c6bc4961afab528ca13718a36af3f12ed9051b82a438dc"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_top_basic.png": [
+      "18818eb4771d99c2106c78acda9e731c7837358a1b132833f25992f4e6d0239c"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_top_cyber.png": [
+      "dfc0eb3e2e963d8e856b9b7080584d7531ecb1edf7bbba931448df78d8e33210"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_top_explorer.png": [
+      "f1ef35d33b62123368ccc4038de479889104c3536254116d2a8f3b746b6a8185"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_top_gold.png": [
+      "71c442d690da554bfc16488e428b95f4ca8ca56f5e187aaef188217c5ca68446"
+    ],
+    "app/src/main/assets/quaternius/thumb_b_top_industrial.png": [
+      "b4bef3eb498dc7fe6dcd60ec42ad1ccf0122de6820353d1e6bf5165db4eef966"
+    ],
+    "app/src/main/assets/quaternius/thumbnails.json": [
+      "2549a1ab0de6494d7cc0f9d948dba1a23ad6678db51414d0b31daf70f6305749"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarMeshPreview.kt": [
+      "0b76fa0c1d9724012c5c7514f9aafb4ad2815f8bb8dfe5da254b90878b0be37c"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarStudioScreen.kt": [
+      "8d3549ad47e9bce15e8baae6d08a2860fa53fb60c8e650314c5ce5a3ccdc132e"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/QuaterniusMesh.kt": [
+      "f2cf98056520788b753d02149eeb070c9c1c449ba275b91486fd372d491a29ee"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/QuaterniusPreview.kt": [
+      "42e0fec397b424c94bedfb986a0b71e1ae1983c4b45eee0202f344fa47562319"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/QuaterniusThumbnail.kt": [
+      "b15f1176f3494bc0e16057c255793f3f3e9cb5e24ca2add8625b01d3363182ca"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/QuaterniusRefinementTest.kt": [
+      "6c4857be05dcfa8e27ea07f50c629ae7a53e65b43cb22dcfdc55ae24d85157fe"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/avatar/QuaterniusAssetTest.kt": [
+      "e30baedb042d922acf450b42f5f3437e6d219f1961e97972c55ef9be578151de"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/EconomyClientLabTest.kt": [
+      "520e8e29f500a8c11b839ee3106d6a50e1b81712c6c064c1e7f40dcce4519242"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/EconomyRecoveryLabTest.kt": [
+      "d2299f9affd2b01177fcbb5dcc5e0c856c9019515214f9a5d0cea14eb28e3ffb"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/EconomySnapshotLabTest.kt": [
+      "9b5068bb6416e67f31b2a85faf887a77d454192e0831e541a9c5fbbe55c80db8"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/FactoryEmpireLabTest.kt": [
+      "70ecc316c84791977ce40479374eb7141f6db473a0a30825e1a81b6718d4be6f"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/RevenueLabTest.kt": [
+      "3a09c86c07b76f189acceff2e993abc215bb753c8ce3627d2b3e63f18ce324ef"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/economylab/WorkerLabTest.kt": [
+      "cb9a15f3d4c53795819d266133d482a6a30a965eb4c42b4b789d05db350b6bfb"
+    ],
+    "app/src/debug/AndroidManifest.xml": [
+      "5cc32f554510aaa963e4c2c5ad21c16183ea25bfbb431c8cf75b0d2298e06ed5"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/AndroidEconomyWire.kt": [
+      "e41e40a7c78cd6d014bde34a2958c1d614b0d31aa3d401ac0a84ff6cc8128695"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/AndroidRequestJournal.kt": [
+      "47cca176f656b29232eaa052fc8d486f30f2a5dce79bd9201f662ce17fd0db94"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/AndroidSnapshotStore.kt": [
+      "67756a321bdc0fab3df6c036982a1ef30855224347929b5bf7a487a118291271"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/EconomyClient.kt": [
+      "0f0ee4a49e66d64a0daee311fc447152bdb3bd14c77dddb24d20f123e99ae6ec"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/EconomyRecovery.kt": [
+      "5a7a424af6394d72e60ae095e56ad6619f097734201684b78e2cd589b77ba990"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/EconomySnapshotSync.kt": [
+      "21a3aa8f46ab278cee67d29aaef85e54e94049665d57a23471fd761e288cb1f8"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/FactoryAvatarBridge.kt": [
+      "7f7d1f7e7cb56872dd664628f69c2a11dcfea4e1d3afaa56b95a6c4088f78473"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/FactoryEmpireActivity.kt": [
+      "9a55c882f95b3c2e8c1acaab197b4ab051f11c2f213ce77d4b880e36eda8145b"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/FactoryEmpireClient.kt": [
+      "58fecdaab8afe9003b0f032bb7b1797b8b0ccacde9db410ae8e3d85bc621b1a9"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/FactoryProgress.kt": [
+      "707cec89e2b011b8650e79b81fa992c31220ad35f1741296e1046d0ccfe9449c"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/LabHttp.kt": [
+      "e2cb97c7537e58d83678cc3196dc357fcd6a7a1048936c08b88d752642417c0d"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/ReauthLabTokenProvider.kt": [
+      "c38a18d20b33d4ccf61918b0278a8cbb5aab97d3557d9eedcfd9b313d65cfdca"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/RevenueLabActivity.kt": [
+      "8b97ece68a095fe159d93aadd75a0868ea4fb959b53804fdab37a85e5c69a553"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/RevenuePolicy.kt": [
+      "d23b7e3cd333098274f80bed06823ac8dae17aa614b00ac74e73387afadff7df"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/RevenueSdkAdapter.kt": [
+      "de4259e718fc679ad84a457b519d5c91b5b01374a597c1a1d17b1d657c7524ef"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/SnapshotCatalog.kt": [
+      "a3d2249f162c86023f1f8f9614cea47895b26d3ee5a1088cc7b28481b957884b"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/WorkerLabActivity.kt": [
+      "6f05dbb771b76e517c11e1506e79a7dfe788933e1f98a7b607a03e43fa8b1a7c"
+    ],
+    "app/src/debug/java/com/diegoluan/stackfactory/economylab/WorkerLabClient.kt": [
+      "150bc973c9e92c6fd95a8b9a4a79d8a49775ab83c93feec7947985dae8ce857c"
+    ],
+    "app/src/debug/res/xml/economy_lab_network_security.xml": [
+      "9fa73b0651987288a63a5997d388394638c02487e941b3829f3897b99841998f"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/StackBlockLayers.kt": [
+      "187467a6db3b19b24accf2e32308b0ac7c2bc4382613f83687f9d90321feb03f"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/VisibleTowerIndices.kt": [
+      "77fe7f57c559446f4bf67d407cba8ff9ad92ac01b3c7a4e05102a268005fbef9"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/audio/GameAudioController.kt": [
+      "dab1266351a05dfe6ef1f63e6231f9b3108000ce34da3cca68ec4f1194c2bf08"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthController.kt": [
+      "34de1a00a75742c9f9564b2e0d88312c8c9129dcb00384db775147ace5bc11b4"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/referral/ReferralAttribution.kt": [
+      "982262d28107cb72f435f4bacaca0160041cd69f5531e842b48d2ec692837f60"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/VisibleTowerIndicesTest.kt": [
+      "f444932a05ac90483e84ccffad9aeb700d69211207cbae842ba9450cac5388f4"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/QualityGameplayTest.kt": [
+      "6a920418c6b8d584ad2330ba1522b535620746d8fca3ee1be1f29e78cb366b3d"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/QualityPausePolicy.kt": [
+      "1ee7a2b0ffacd8b66cbc0bcd8877c3bac0d2cfeff26f309b7a2353d3cde343dd"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/GameScreen.kt": [
+      "fa2aa4b5b37b5f8ac7b46bd992807025a351cc6f98f1e73c31e56ad8a9e3cb8f"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/daily/DailyMissionManager.kt": [
+      "a4caedcbf879e6bb817abedecaabe0e8b88d754da0c86e7a97a516be0acb82f9"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/daily/DailyMissionRepository.kt": [
+      "d8338ba60fcadadac098c56580ce1503941230b98698c70dec80e99c80289772"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/SapeCore.kt": [
+      "5e9927347789fc30008fce4178afb91dafecaa93d780344a4d32dcd995893183"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/SapeRenderCache.kt": [
+      "fabe180e36070103402cf151b86f7bbb05b4d31154e5767870faa3b57af57a99"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/SapeRuntime.kt": [
+      "a2b83ae1d91b47b314bb694f3cd5338871fb6c3f169c5b4cb5ce2c936df4d3ff"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/daily/SapeMissionPersistenceTest.kt": [
+      "42adf5559c2df335a8bc4c3860a4e9492614873d0ed04567be732128cbd35a91"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/game/SapeVisualParityTest.kt": [
+      "8df393a4724fc0ee81e2739fa9ed80979f56756aa622bdbd76b657f66d684986"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/SapeCoreTest.kt": [
+      "4052f83f8a61f01d62b1efd2ff018e311588569166ee4f1512d6207514104713"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/MovingBlockStep.kt": [
+      "dd1507169a93bbe240930b4ed5dc7476634259d93c1c10a5e607b9f1900a82b7"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/MainActivity.kt": [
+      "01a64d71aa1546b6436f7db17a163047568055e0cc48c12081a10f192e66c154"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/PreloadGeometry.kt": [
+      "1617080d4c3a79f26fd58c49102c41f809fd95ff6793ec8ab7230281f581115e"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/SpritePreloader.kt": [
+      "802fe6d9409b9d76475963c77ecc3a247c07594edd19bfb545b6313d12b2694a"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/PreloadScreen.kt": [
+      "bba9ef98f18eec66dd8e81c94d787d5693a36144c9908744ef5d7442c0d13ca5"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/game/PreloadRasterTest.kt": [
+      "a8e63fdf9908bf99a9d8f7a19d3f022eca123edc15c49e7d855d38221ab45652"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/PreloadBenchmarkTest.kt": [
+      "a740329d2ade9af0c2682266e0c5f349bb7b92fa56c2a7f115d2acab89820c39"
+    ],
+    "app/build.gradle.kts": [
+      "c8c9e10534956c6c9da04782e6c0fc103adf5709b567a3fd035a8b72922aaae4"
+    ],
+    "app/proguard-rules.pro": [
+      "972b7c1efb049052d4826caaa000c28dab11e723577dcd4c3af8bcc4044f093f"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/ExampleInstrumentedTest.kt": [
+      "88d94728b28a25b3be8a112984ba3412abf174d378ed90e9c9f128eeda53f939"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/HumanPlayBenchmarkTest.kt": [
+      "45dc518375cae94d292bc0a57b7a3c93d99ccd20b7c1ebaca403971462225461"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/StabilityLaunchTest.kt": [
+      "7cd493c6dd8defc1bc64bb9597a7886fc3230d7297e91e548e3de0615768f221"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/avatar/AvatarCollectionsEconomyTest.kt": [
+      "29c50e86d3e22716c3d582b81bf7a03eccc8075081f8b1cb3ca833779a4b7a04"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/avatar/AvatarCollectionsUiTest.kt": [
+      "ecd0e237c96b890948d2e1538a7a3f2e87eb2888380fa7a699d83473a9932273"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/avatar/AvatarEconomyTest.kt": [
+      "a7e13427671847271d276df3241572aabec1aab06a9d192def211ad90d9043da"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/avatar/AvatarStudioUiTest.kt": [
+      "ac7ca0fa2056c7e8e6c393d9c3a5b6406c9f547077d3fac2bfd0829679fbcee6"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/game/StackBlockLayersVisualTest.kt": [
+      "5720c96d80d5b5c9afdd1f988be377c8fd8e6c927e567d40f1cdf952557b8ac6"
+    ],
+    "app/src/main/AndroidManifest.xml": [
+      "c09f44d1c296e2ce9547e90e558f9e5e69fc98df502ad6402ce776fc1c592df1"
+    ],
+    "app/src/main/java/com/diegoluan/lumis/LumisBilling.kt": [
+      "112f1e47fda52d2157b9721348e8315112bd6028b048607a386c9d812db4a1b3"
+    ],
+    "app/src/main/java/com/diegoluan/lumis/LumisClient.kt": [
+      "e96a2b3bd58942f74dbdc4f94ffef9ee893b69185a9010d405854a71f4fe79f8"
+    ],
+    "app/src/main/java/com/diegoluan/lumis/UniversalProfile.kt": [
+      "313d5bdf42072f0057da0a88575f53eb665d5c07efdede36d0c0533d3d4dbf24"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/account/AccountDeletionDialog.kt": [
+      "7de6aae9c9344783762aa97b14863fffeaf1c43a0010320ede821daa8b60b231"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ads/AdConfig.kt": [
+      "5455493986f98eb624471f7730c97758323fa7d1a5d59f7acd6fa821665c4133"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ads/AdDiagnostics.kt": [
+      "c19b12ceb4bde23cdf32dc894e8c7c47bf3872e9391ab16eae3ea556bd9cbc52"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ads/AdManager.kt": [
+      "eb55f9895bba61282695ea4f529e113adcc2083ee69c986bc97914249d033e76"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ads/BannerAd.kt": [
+      "3b462cb7d523902af8bc4dabb7934717980420b33b1c9869a96019901b87a91d"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ads/RewardedAdManager.kt": [
+      "5b2fe13e2228a2de5edb286548e71b193635609473ea59c8df96c11c84a0c3a7"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthScreen.kt": [
+      "423bc89da61aeaa0523332ebe627a5063903468e4a46fdd1bca3f12aa40f7478"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/avatar/AvatarPortrait.kt": [
+      "57263d96a03e97e332bd24e831920605fc17905942ab1268d09901b26c74e107"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/checkin/CheckInDashboard.kt": [
+      "091439a06f233b55fed2cc60e1b377ccf91698927d25cad003e2247bafbef1f7"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/checkin/FiveDayCheckInRepository.kt": [
+      "9cefd11b0acafcda13079fbf5007eec806fc5ed1f6afb5687af4b58fcc3392c3"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/checkin/FiveDayCheckInRules.kt": [
+      "03be86f81eec4b01d7d95975c329825c3eeac5483a608da9ff4b4e3e0fe760d8"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/cloud/PlayerProgressCloud.kt": [
+      "399b8d8609a28c945378cbe125ec14d302b2256c7194a7d32c074f3cb59dd4d2"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/cloud/PlayerProgressUploadWorker.kt": [
+      "5449f9b36443e2449f7062f9668be27abe12e37784dc63013654b8a35d76ced4"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/cloud/ProgressOwnership.kt": [
+      "3f06ec5bf0ea05efd04a706fb8715b3ec1af256d18e45514ed70e454a6aace7c"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/daily/DailyMission.kt": [
+      "5e51ca1830e38cfc8863b7b0b68a1930d7769de7324373e2bd225509c58dcfe6"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/GameSessionCompletion.kt": [
+      "d2a256558fea1335b44af1808452f5044d1d59739770d23d6798245f536c1c0d"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/simulation/SimulationAgents.kt": [
+      "060fe796f630d4da725f33b357b7b2eefccc13a9e3c70757be57825a4c7c3b7e"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/simulation/SimulationEngine.kt": [
+      "e68cb2ffeea9a94aa6c12e5109b9bd01a52c32f9f5bdb37f5ee0b243034543bf"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/skills/SkillDeck.kt": [
+      "4c698b5855dc8cc858890bf8cbffdd088e13fbcedcec282e80bfb075b26471bb"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/lumis/LumisRules.kt": [
+      "0ea8c173fec348344032f8c10cca62ef46443032f8a8e41415e5d32fd202874f"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/lumis/LumisSchema.kt": [
+      "aac811cb9ee13923a8c753f3c7cab72e914ec9ba53f0f5414588d7841845a728"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/lumis/LumisWalletCard.kt": [
+      "2da6139fc7f0ed8b1e84eac8ecb3061db0c40820ef9ff3aa8923f7c73de70f26"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/notifications/MissionReminderScheduler.kt": [
+      "d6b5ddfe25e86f4bf38cd3d312fa29d53286d7ce3dfdf8ae880c5b4df930fcaf"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/notifications/MissionReminderWorker.kt": [
+      "a44a8d58d590361a573bb3f87c0067404bbec2703e287c3f9fa8d446b0bc3750"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/notifications/NotificationHelper.kt": [
+      "71a19434dfa3ed652e2613200c7ce1062b575f9436a1d67b2618b4a4538223b6"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/playgames/PlayGamesController.kt": [
+      "d2e8b1026f4f5fa059fe11320a00f3a38c12fe5dfd46b34ff032bbcf44aea20d"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/referral/ReferralAttributionWorker.kt": [
+      "ae1988f0608de857790c20378c60f2f76544498d8874e5e75d4d074ee0feb05c"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/referral/ReferralDialog.kt": [
+      "ccf2910fb501190c6e27691138755e8f9a083cbaff6bcb65a635b85c7b1074a7"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/referral/ReferralInstallParser.kt": [
+      "36cb7e7692a3209790c4471366979167c7ec38067e2bf39d0c4c201dcb22a87b"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/referral/ReferralLinks.kt": [
+      "7626d7e8d73f6d01ea08268b70b8f32fc80587aada0c3eed08e25b0ff67a8968"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/telemetry/StackTelemetry.kt": [
+      "6e18e2c8f9d962f64bf75305aa48bb6435f7d12a1e04b9619d3f0ada636d8cf8"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryDatabase.kt": [
+      "fd8935875ae6fc410363642dea572730f4f1eb851b2217906917719fac5241bf"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryDeleteWorker.kt": [
+      "693bacc1650000b456f731a349dceb2213453f0cfa4a29b1a2c1f8950afca15f"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryRules.kt": [
+      "5e300c24a47769eeafd78d02cb901a1a9529192beeb30c240867d6d9b10b8085"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryUploadWorker.kt": [
+      "604d58e581b85bd1678e8a9611e505472ffdd661275ebac78e0e82bf418836ea"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ui/theme/Color.kt": [
+      "22604c248e01708c27753240f3c36b3a09cbac6610dfb39f9edaf2d77a7d4720"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ui/theme/Theme.kt": [
+      "6f328811614d076033828c6aef96f1ffdae3a8cfeafc48e1ebfa61a3106ff935"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/ui/theme/Type.kt": [
+      "8422c9ff5ce9b40a925d76c21c07438bc53c7c5df11cca442fac1f4689e9b13b"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/update/InAppUpdateController.kt": [
+      "da4afb413c19ef65c59354ee6dfbb5557d41e177660cc9cd517e6b46d0ef24ea"
+    ],
+    "app/src/main/res/drawable/ic_launcher_background.xml": [
+      "e32765639e1658427cb9821350571c37859d8a8f0a9d12c0d8f7c15913a20a93"
+    ],
+    "app/src/main/res/drawable/ic_launcher_foreground.xml": [
+      "01d1a6a6c1234eb7fe270d097eb283d72b9c95ae5118886f1b6573aad280f1f7"
+    ],
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": [
+      "c74e86233a543e9e03e93697cf01170e0cd7dff7ff1b82532764aede79683eb0"
+    ],
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": [
+      "c74e86233a543e9e03e93697cf01170e0cd7dff7ff1b82532764aede79683eb0"
+    ],
+    "app/src/main/res/raw/stackfactory_oauth_keep.xml": [
+      "15335293ac52fbf7143fcfd1c354cbe59db43c3b87134ac251d5126c6c592217"
+    ],
+    "app/src/main/res/values/colors.xml": [
+      "b5626527d503417f0d8e5b1e08f338de7b31173bf0e122815f03e64932adbd88"
+    ],
+    "app/src/main/res/values/stackfactory_games_ids.xml": [
+      "61dffd10516feac94f0fc26adfd9d550315e11b0a02a1924c7a2bff8681e9d02"
+    ],
+    "app/src/main/res/values/strings.xml": [
+      "f27314cfa211d523cabf8563f77a8f1ea1d72cebeb6b560f9fb62f1b26895ab3"
+    ],
+    "app/src/main/res/values/themes.xml": [
+      "41967384a178f7a556ccbda1ee4b2692f80bdad4f5fb9c4276c95872fd766aa5"
+    ],
+    "app/src/main/res/xml/backup_rules.xml": [
+      "6cf1a27e6807b1d24e41d3fbe7ddc1bfe1f42226027964f6eaf477d71b43b283"
+    ],
+    "app/src/main/res/xml/data_extraction_rules.xml": [
+      "cb1fc47ab4a984530ed60e0e6ee638929c3038290e7e7e0b4b03a3a30fbe7381"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/ExampleUnitTest.kt": [
+      "867abca59791513e65a600719e9b6c9a5906314d7821a478d511b2750b3a398e"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/AvatarCatalogTest.kt": [
+      "4fcf0b9314c2975abf710d54657ef2000f5f406ce14f2256f4503e7bbb33e7d3"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/AvatarCollectionsTest.kt": [
+      "a9754789d4cbea7626df1db3115b5dbd2b61f97ba3e613d5d797fb3905687ef0"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/avatar/AvatarMeshTest.kt": [
+      "01bf889e7eee2de8152a538213ce43577a380e652c429cb0e63f9407110e615f"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/checkin/FiveDayCheckInRulesTest.kt": [
+      "77595f1896d15e0d718053a7981a4df919b0dd60911feed1d90ea1c5dd6cd744"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/cloud/ProgressOwnershipTest.kt": [
+      "3fdb596e0c2c3233a92a263c46e17f8477f158491d953ba72c1cc9a473581d5d"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/GameSessionCompletionTest.kt": [
+      "98820556e28abc8005a640cf44011087e7fb39dbc385dd1b33ed90bca6263649"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/MovingBlockStepTest.kt": [
+      "c21437b1bbc8224b1a037b8d62514f5420a8d025ed83ccb426888525f0c3d040"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/simulation/SimulationChecks.kt": [
+      "aeef0016b37f4538c0e1e58c64b50440427cb7ae9dc23d69c84ee55556a45af2"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/simulation/SimulationEngineTest.kt": [
+      "71475409fe5e7f84248135b48f44320ca50b5e81a998020f54a46da04477d0b6"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/lumis/LumisRulesTest.kt": [
+      "96e4694c990e6438c6c905ba4028cb7ef9d541f1d78fb7906e227b7f0c2bdb56"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/referral/ReferralInstallParserTest.kt": [
+      "743cb6b43c22863c28a42a6281e508a9d3a63f90b7b5b326dc02afc766b5d1ed"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/referral/ReferralLinksTest.kt": [
+      "fa0cde3a6064e544480a2acd5aca4342308272fc0b6526acb39265e57be6b642"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/telemetry/TelemetryRulesTest.kt": [
+      "2f1a127a964b87da888079e4a8763142af84e6aeac0c966ce1c718fbf288f6ff"
+    ],
+    "build.gradle.kts": [
+      "be7dbfa1841b18b020f744e203b995d3dac5709c2a6b8e310fbcfaed0364919a"
+    ],
+    "gradle.properties": [
+      "f5907e2ffbebc47e996dcd11c76c3455d279dded7c98cd5b17d179b68219b314"
+    ],
+    "gradle/gradle-daemon-jvm.properties": [
+      "6c13aa5ba36690ccfbbb25a8807d01d98c15833e446d7ae82ddc726472cb8ef7"
+    ],
+    "gradle/libs.versions.toml": [
+      "2c40e2dcbf934669c82c58dce857aa5f3bb5867ce48d1a7ca19aed87d5443617"
+    ],
+    "gradle/wrapper/gradle-wrapper.properties": [
+      "398a2a0406bc28d5aa0b5f9638d7849c70d03e402ab6d382dd0a5ac2158cec7f"
+    ],
+    "settings.gradle.kts": [
+      "4b0b4cb7b8c92fd1868f01a12b4a6ddd1296a01291f0a8cc1bedc6f43da4150c"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/GameInteractionPolicy.kt": [
+      "e60528296d15f504b9a030b6a25d090c47162b28e3e185d15816cd46a47e4b19"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/GameInteractionPolicyTest.kt": [
+      "f0fe0527c268d86b4ac4f430900a906a6956c9618130d2231d669a2f79848662"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/PerformanceGovernor.kt": [
+      "7b7f96e89f065a9fcdfdf841ce69c4898525a7082d7a426200c943131b5a11c7"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/PerformanceGovernorTest.kt": [
+      "01a29ca95402813f972dfee480525e497166a7be4001072b66eee6ed589e49de"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/PresentationPacer.kt": [
+      "9696b1234ca42187e677dce5d0f52d04227413300044ea3a5cbb404e9d3946db"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/PresentationPacerTest.kt": [
+      "8fe549f8c17a336dec714b770c3b28335fdc2d136eb2ecbe6e38779a0b1ab7e0"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/game/DedicatedRasterTest.kt": [
+      "8983f1b17c66acc116256b00bc3cd9e5740e180a3afbff69a153ff98cd271ba5"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/game/DedicatedSurfaceTest.kt": [
+      "5898c652deac81071c21f74a6e54b802860191b227c3430b800d9c44f5c1ea37"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/DedicatedBoard.kt": [
+      "71d5decb68d9e3206daef3c27045a65477c9651abb40c18abe6890b5ae1d1b03"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/DedicatedCore.kt": [
+      "1248470295f03913b1f923a951547a7f10a7923f436de7caf013d327fe690e8f"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/DedicatedCoreTest.kt": [
+      "570f983db946ea52d3d66eed6de096fc78b090df27f8084004d4e4a14a7f80b6"
+    ],
+    "app/src/main/java/com/diegoluan/stackfactory/game/HybridPolicy.kt": [
+      "805a918d83dc14b3570be70d44dce28b180fef5528a3825a3599330a6c34cf74"
+    ],
+    "app/src/test/java/com/diegoluan/stackfactory/game/HybridPolicyTest.kt": [
+      "b6c97e5e10d931a94dae09785e612cf3244535d6cdffe043346db7efbef6cb56"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/auth/AccountFirebaseEmulatorTest.kt": [
+      "9d89f3fd3b7cad9c5ea9d4dcb0f7093df9b6eed4690e0f704d03f40908e9f8d2"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/auth/AccountUiTest.kt": [
+      "d8187ff4f26c052802a6070ba144d18223716a31b7f779a7472c6d57da099b62"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/lumis/WalletUiTest.kt": [
+      "f776ac1a4d682e064e88a448374c5a605326fc09070994dcb576b0afb6433ecb"
+    ],
+    "app/src/androidTest/java/com/diegoluan/stackfactory/HybridAutoBenchmarkTest.kt": [
+      "b913d1a88bef58f5fd8107151d4a2dfde0d90fdeca1aec1832ecb211a375a986"
+    ]
+  },
+  "changes": {
+    "app/src/test/java/com/diegoluan/lumis/ProfileResilienceTest.kt": {
+      "before": [],
+      "after": "6b3123b9f2d224a34c54e3a0ac93c28273c093f2ef76ec6f5c2c51b3a3331794"
+    },
+    "app/src/test/java/com/diegoluan/lumis/ProfileResilienceScenarios.kt": {
+      "before": [],
+      "after": "aa9464bf87b2edc8dcd0f8e810e6574fb088727b79b727de96fd1a3bbb63f015"
+    },
+    "app/src/androidTest/java/com/diegoluan/stackfactory/lumis/CoreResilienceAndroidTest.kt": {
+      "before": [],
+      "after": "f5bb2c6b4d9cc58ab5d0af839634243b63b21d75c82bd0708713072020ecbd06"
+    },
+    "app/src/main/java/com/diegoluan/stackfactory/MainActivity.kt": {
+      "before": [
+        "01a64d71aa1546b6436f7db17a163047568055e0cc48c12081a10f192e66c154"
+      ],
+      "after": "1fc02856d9e329866b0080d0b685d76610e67ab5c89b7282b35f66beb0f08b6e"
+    },
+    "app/src/main/java/com/diegoluan/lumis/ResilientProfile.kt": {
+      "before": [],
+      "after": "83376e686fa6d4fe550aabb627e988368aa7400b4eebdd557b4847d0216d7148"
+    },
+    "app/src/main/java/com/diegoluan/lumis/LumisClient.kt": {
+      "before": [
+        "e96a2b3bd58942f74dbdc4f94ffef9ee893b69185a9010d405854a71f4fe79f8"
+      ],
+      "after": "48dab11d0fe908612bec1dde6abc2ca3dc1cf3927718a9aa5ee20fc839a79172"
+    },
+    "app/src/main/java/com/diegoluan/lumis/ProfileResilience.kt": {
+      "before": [],
+      "after": "5c4196ee4adf3363f9ab454086cfefbc05b2ccdb0bcbede0ff67ef86a2384fdf"
+    },
+    "app/src/main/java/com/diegoluan/stackfactory/cloud/PlayerProgressCloud.kt": {
+      "before": [
+        "399b8d8609a28c945378cbe125ec14d302b2256c7194a7d32c074f3cb59dd4d2"
+      ],
+      "after": "47a810d45e15186ef4a78524f1fb7f7cb6e364ebed247175c20834a571a36d7b"
+    },
+    "app/src/main/java/com/diegoluan/stackfactory/lumis/LumisWalletCard.kt": {
+      "before": [
+        "2da6139fc7f0ed8b1e84eac8ecb3061db0c40820ef9ff3aa8923f7c73de70f26"
+      ],
+      "after": "dc1b4758b95081821a24a4304ec51967dc0f4e5e119bf61a3765518264b60f9c"
+    }
+  }
+}

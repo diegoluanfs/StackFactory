@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:networkSecurityConfig="@xml/economy_lab_network_security">
+        <activity android:name="com.diegoluan.stackfactory.economylab.WorkerLabActivity" android:exported="true" android:launchMode="singleTask" android:label="Worker Lab (Debug)" />
+        <activity android:name="com.diegoluan.stackfactory.economylab.RevenueLabActivity" android:exported="true" android:label="Revenue Lab (Offline Debug)" />
+        <activity android:name="com.diegoluan.stackfactory.economylab.FactoryEmpireActivity" android:exported="true" android:launchMode="singleTask" android:label="Factory Empire (Debug)" />
+    </application>
+</manifest>

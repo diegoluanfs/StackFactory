@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
@@ -26,98 +25,75 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Gold = Color(0xFFFBBF24)
 private val Navy = Color(0xFF101B2D)
-private val Muted = Color(0xFFAFC0D5)
+private val Muted = Color(0xFFB7C7DD)
 
-/** Exibe o saldo local. Sem CTA de compra nem promessa de resgate. */
+/** Carteira de recompensas locais; não representa o saldo de uma conta global. */
 @Composable
-fun LumisWalletCard(snapshot: LumisSnapshot) {
+fun LumisWalletCard(snapshot: LumisSnapshot, accountScoped: Boolean = false) {
     var detailsOpen by remember { mutableStateOf(false) }
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Navy.copy(alpha = .94f))
-            .border(1.dp, Gold.copy(alpha = .35f), RoundedCornerShape(20.dp))
-            .clickable { detailsOpen = true }
-            .padding(18.dp)
-            .semantics {
-                contentDescription = "Carteira Lumis. Saldo ${LumisRules.formatUnits(snapshot.balanceUnits)} Lumis. Toque para detalhes."
-            }
-    ) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Navy)
+        .border(1.dp, Color(0xFF40516A), shape).clickable { detailsOpen = true }
+        .padding(16.dp).testTag("sf_wallet_card"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(Gold.copy(alpha = .15f))
-                    .border(1.dp, Gold.copy(alpha = .65f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("✦", color = Gold, fontWeight = FontWeight.Black, fontSize = 28.sp)
-            }
+                Modifier.size(44.dp).clip(CircleShape).background(Gold.copy(alpha = .12f)),
+                contentAlignment = Alignment.Center) { Text("✦", color = Gold, fontSize = 26.sp) }
             Spacer(Modifier.size(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text("CARTEIRA LUMIS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(3.dp))
+            Column(Modifier.weight(1f)) {
+                Text("CARTEIRA LUMIS · LOCAL", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Text("${LumisRules.formatUnits(snapshot.balanceUnits)} LM", color = Color.White,
-                    fontWeight = FontWeight.ExtraBold, fontSize = 27.sp)
+                    fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.testTag("sf_wallet_balance"))
             }
-            Text("DETALHES ›", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Hoje: +${LumisRules.formatUnits(snapshot.earnedTodayUnits)} LM", color = Gold,
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("Grátis • Local", color = Muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Hoje +${LumisRules.formatUnits(snapshot.earnedTodayUnits)} LM", color = Gold,
+                fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("Extrato ›", color = Color(0xFF75E9FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
-
     if (detailsOpen) {
-        AlertDialog(
-            onDismissRequest = { detailsOpen = false },
-            title = { Text("Seus Lumis", fontWeight = FontWeight.Bold) },
+        AlertDialog(onDismissRequest = { detailsOpen = false },
+            containerColor = Navy, titleContentColor = Color.White, textContentColor = Muted,
+            title = { Text("Carteira Lumis", fontWeight = FontWeight.Bold) },
             text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Text("Saldo: ${LumisRules.formatUnits(snapshot.balanceUnits)} LM",
-                        fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    Text("Bronze (40 pontos): +0,10 LM")
-                    Text("Prata (75 pontos): +0,20 LM")
-                    Text("Ouro (100 pontos): +0,30 LM")
-                    Text("A cada 7 dias consecutivos: +0,50 LM")
-                    Text("Vale somente o melhor selo do dia. Ao melhorar de selo, você recebe a diferença.",
-                        fontSize = 12.sp)
-                    if (snapshot.recentEvents.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Últimas recompensas", fontWeight = FontWeight.Bold)
-                        snapshot.recentEvents.forEach { event ->
-                            Row(modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(event.label, modifier = Modifier.weight(1f), fontSize = 12.sp)
-                                Text("+${LumisRules.formatUnits(event.deltaUnits)} LM",
-                                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(if (accountScoped) "SALDO LOCAL DESTA CONTA" else "SALDO LOCAL DO VISITANTE", color = Muted, fontSize = 11.sp)
+                    Text("${LumisRules.formatUnits(snapshot.balanceUnits)} LM", color = Color.White,
+                        fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, modifier = Modifier.testTag("sf_wallet_detail_balance"))
+                    Text("Recebido hoje: +${LumisRules.formatUnits(snapshot.earnedTodayUnits)} LM", color = Gold, fontSize = 13.sp)
+                    Text("ÚLTIMAS MOVIMENTAÇÕES", color = Color(0xFF75E9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (snapshot.recentEvents.isEmpty()) Text("Nenhuma movimentação registrada.", modifier = Modifier.testTag("sf_wallet_empty"))
+                    snapshot.recentEvents.forEachIndexed { index, event ->
+                        val credit = event.deltaUnits > 0
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF19283E), RoundedCornerShape(12.dp))
+                            .padding(10.dp).testTag("sf_wallet_event_$index"), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(event.label, color = Color.White, fontSize = 13.sp)
+                                Text("${event.dayKey} · ${if (credit) "Crédito" else "Débito"}", color = Muted, fontSize = 11.sp)
                             }
+                            Text("${if (credit) "+" else ""}${LumisRules.formatUnits(event.deltaUnits)} LM",
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (credit) Color(0xFF85E4AF) else Color(0xFFFFC5A3))
                         }
                     }
-                    Text("Lumis são recompensas gratuitas locais, sem valor em dinheiro. " +
-                        "Avatares, skins e carteira entre jogos chegarão em uma atualização futura.",
-                        fontSize = 11.sp, color = Color.DarkGray)
+                    Text("COMO GANHAR", color = Color(0xFF75E9FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Bronze (40 pontos): +0,10 LM\nPrata (75 pontos): +0,20 LM\nOuro (100 pontos): +0,30 LM\nA cada 7 dias consecutivos: +0,50 LM", fontSize = 12.sp)
+                    Text("Vale somente o melhor selo do dia. Ao melhorar de selo, você recebe a diferença.", fontSize = 12.sp)
+                    Text("Lumis são recompensas gratuitas locais, sem valor em dinheiro. A carteira anterior permanece no modo offline; não há transferência automática entre contas ou para o Core. Personalizações locais não são restauradas pelo backup de recordes.", fontSize = 12.sp)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { detailsOpen = false }) { Text("FECHAR") }
-            }
-        )
+            }, confirmButton = { TextButton(onClick = { detailsOpen = false }, modifier = Modifier.testTag("sf_wallet_close")) {
+                Text("Fechar", color = Color(0xFF75E9FF))
+            } })
     }
 }

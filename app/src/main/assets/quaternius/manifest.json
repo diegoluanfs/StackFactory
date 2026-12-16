@@ -1,0 +1,902 @@
+{
+  "schema": 1,
+  "pose": "Idle first keyframe; canonical Worker rig per body; no runtime animation",
+  "sources": {
+    "a": {
+      "archive": "drive-download-20261207T185120Z-1-001.zip",
+      "sha256": "d1827e531db372d7b6a0c6bc736a5b14324e048c282831845e539ba5c7382b24",
+      "characters": 11,
+      "license": "------------------------------------------------------\r\nUltimate Modular Males by @Quaternius\r\nConsider supporting me on Patreon, even $1 helps me a lot!\r\n\r\nhttps://www.patreon.com/quaternius\r\n-------------------------------------------------------\r\n\r\nLicense:\r\nCC0 1.0 Universal (CC0 1.0) \r\nPublic Domain Dedication\r\nhttps://creativecommons.org/publicdomain/zero/1.0/\r\n\r\n",
+      "animations": {
+        "Punk": 24,
+        "Casual_Hoodie": 24,
+        "Farmer": 24,
+        "Suit": 24,
+        "Beach": 24,
+        "Worker": 24,
+        "Casual_2": 24,
+        "Spacesuit": 24,
+        "Swat": 24,
+        "Adventurer": 24,
+        "King": 24
+      }
+    },
+    "b": {
+      "archive": "drive-download-20261207T185131Z-1-001.zip",
+      "sha256": "3502e96734565d1d74d4d05da2bbdd49ae5ce6758fdb49bca90f611194f3ce01",
+      "characters": 10,
+      "license": "------------------------------------------------------\r\nUltimate Modular Males by @Quaternius\r\nConsider supporting me on Patreon, even $1 helps me a lot!\r\n\r\nhttps://www.patreon.com/quaternius\r\n-------------------------------------------------------\r\n\r\nLicense:\r\nCC0 1.0 Universal (CC0 1.0) \r\nPublic Domain Dedication\r\nhttps://creativecommons.org/publicdomain/zero/1.0/\r\n\r\n",
+      "animations": {
+        "SciFi": 24,
+        "Soldier": 24,
+        "Suit": 24,
+        "Punk": 24,
+        "Formal": 24,
+        "Adventurer": 24,
+        "Medieval": 24,
+        "Casual": 24,
+        "Witch": 24,
+        "Worker": 24
+      }
+    }
+  },
+  "parts": [
+    {
+      "triangles": 1684,
+      "sha256": "2613eddbe460d4bc143d010ffad42fafa963eae0342deba57d3a6bb5a02c762c",
+      "bytes": 67368,
+      "file": "a_head_0.sfq",
+      "body": "a",
+      "slot": "head",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual_2.gltf",
+      "source_sha256": "55c654d09a2a5ff6e3bd6158d4a1b462f181cd6f1e12a0f5e9d959f9c3abc438",
+      "node": "Casual2_Head"
+    },
+    {
+      "triangles": 936,
+      "sha256": "5f794fdf9b6ccab23581e1777835b74ae0e7ecfb27e318f5ddcf37a2b9d20a41",
+      "bytes": 37448,
+      "file": "a_head_1.sfq",
+      "body": "a",
+      "slot": "head",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e49f8ec0f8a7de72dd26b1c01e6413c9a87a9116eeee21f9364ccd36bc286335",
+      "node": "Worker_Head"
+    },
+    {
+      "triangles": 816,
+      "sha256": "9fa5e6f31ea7b7be828182ea29a188a6468f10cbe07d0889cb264760a5b88f76",
+      "bytes": 32648,
+      "file": "a_head_2.sfq",
+      "body": "a",
+      "slot": "head",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Farmer.gltf",
+      "source_sha256": "46d3e85fa8d848ee479ab8e4672c16724ee4ea51f3af5733705a153937f93555",
+      "node": "Farmer_Head"
+    },
+    {
+      "triangles": 2308,
+      "sha256": "942db4a75d01cd34e599310e4efa4fa4f0680fbd974355d860e0bcaa4db6c92b",
+      "bytes": 92328,
+      "file": "a_head_3.sfq",
+      "body": "a",
+      "slot": "head",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Swat.gltf",
+      "source_sha256": "622b3f36fcac90539ef8f7121ec1f11b5e1ae603a085019b3fa96eba20dddfd3",
+      "node": "Swat_Head"
+    },
+    {
+      "triangles": 4854,
+      "sha256": "5b05b41c430ae5d96713e51c8b0177766c74773397a8087fce21e34489e0140d",
+      "bytes": 194168,
+      "file": "a_head_4.sfq",
+      "body": "a",
+      "slot": "head",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Spacesuit.gltf",
+      "source_sha256": "33e0e0fbc6140ffc936a099fd84a274be406115c4b32aa0a697641710b67392a",
+      "node": "SpaceSuit_Head"
+    },
+    {
+      "triangles": 2806,
+      "sha256": "f67ee8646a9805eca4644425d8bff5a1423c57054857f36b01064278a1df5838",
+      "bytes": 112248,
+      "file": "a_top_0.sfq",
+      "body": "a",
+      "slot": "top",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual_2.gltf",
+      "source_sha256": "55c654d09a2a5ff6e3bd6158d4a1b462f181cd6f1e12a0f5e9d959f9c3abc438",
+      "node": "Casual2_Body"
+    },
+    {
+      "triangles": 3018,
+      "sha256": "c2195348cf8bcf2f1ebf168eae56a8bd9362f0404c2d39d8d93ceadb0eb034f9",
+      "bytes": 120728,
+      "file": "a_top_1.sfq",
+      "body": "a",
+      "slot": "top",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e49f8ec0f8a7de72dd26b1c01e6413c9a87a9116eeee21f9364ccd36bc286335",
+      "node": "Worker_Body"
+    },
+    {
+      "triangles": 3528,
+      "sha256": "9aada43e2ffd743097d66892321c97a9319c0a1f861c78ea9cbf754e2770763b",
+      "bytes": 141128,
+      "file": "a_top_2.sfq",
+      "body": "a",
+      "slot": "top",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "21f7a61afb6bd6cef6961490c367594e3c2fc01ec1f041662131172ce763063e",
+      "node": "Adventurer_Body"
+    },
+    {
+      "triangles": 2958,
+      "sha256": "5875fca1aec7cb67f45dfc2579369ea20fd8b8701c35b6bbfbb842b3985cd3c3",
+      "bytes": 118328,
+      "file": "a_top_3.sfq",
+      "body": "a",
+      "slot": "top",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "f9224072f5e6cbb207eca250faa7f1868614a1a984074fe79c7b2862df4feb42",
+      "node": "Punk_Body"
+    },
+    {
+      "triangles": 4022,
+      "sha256": "fd3703a52ae7b50a1f148b8fb9e40cad5c1e4fcbd0b0fe24ba0515070b436b3c",
+      "bytes": 160888,
+      "file": "a_top_4.sfq",
+      "body": "a",
+      "slot": "top",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Spacesuit.gltf",
+      "source_sha256": "33e0e0fbc6140ffc936a099fd84a274be406115c4b32aa0a697641710b67392a",
+      "node": "SpaceSuit_Body"
+    },
+    {
+      "triangles": 734,
+      "sha256": "a6971a5e2ab831ed2829ee4ff5f2e785aeee8fd1a86ab85a54ba67a2d6b988d7",
+      "bytes": 29368,
+      "file": "a_legs_0.sfq",
+      "body": "a",
+      "slot": "legs",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual_2.gltf",
+      "source_sha256": "55c654d09a2a5ff6e3bd6158d4a1b462f181cd6f1e12a0f5e9d959f9c3abc438",
+      "node": "Casual2_Legs"
+    },
+    {
+      "triangles": 822,
+      "sha256": "b20ef8f14d13012aeb96dcc7cfe7ce2fe487e6d83561d83f2c15ab4ded60f954",
+      "bytes": 32888,
+      "file": "a_legs_1.sfq",
+      "body": "a",
+      "slot": "legs",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e49f8ec0f8a7de72dd26b1c01e6413c9a87a9116eeee21f9364ccd36bc286335",
+      "node": "Worker_Legs"
+    },
+    {
+      "triangles": 822,
+      "sha256": "1b9385eb36a182ccfa41d60898f9d9b9219656cdcaf4b0c17539ec4202e081a9",
+      "bytes": 32888,
+      "file": "a_legs_2.sfq",
+      "body": "a",
+      "slot": "legs",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "21f7a61afb6bd6cef6961490c367594e3c2fc01ec1f041662131172ce763063e",
+      "node": "Adventurer_Legs"
+    },
+    {
+      "triangles": 746,
+      "sha256": "a649143933490a270a07da4e6b7b91f2c840a4aaa02e3093df543166445bbce0",
+      "bytes": 29848,
+      "file": "a_legs_3.sfq",
+      "body": "a",
+      "slot": "legs",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "f9224072f5e6cbb207eca250faa7f1868614a1a984074fe79c7b2862df4feb42",
+      "node": "Punk_Legs"
+    },
+    {
+      "triangles": 1106,
+      "sha256": "5565797728dbd19a60d3fd0ea5f29faaccba6a4a12235d96c74d98d4fe0f0ae7",
+      "bytes": 44248,
+      "file": "a_legs_4.sfq",
+      "body": "a",
+      "slot": "legs",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Spacesuit.gltf",
+      "source_sha256": "33e0e0fbc6140ffc936a099fd84a274be406115c4b32aa0a697641710b67392a",
+      "node": "SpaceSuit_Legs"
+    },
+    {
+      "triangles": 552,
+      "sha256": "102ad2336cf08122796d6ca3acc938d0f3ca5eb1b9b078559ff6da7add4a2329",
+      "bytes": 22088,
+      "file": "a_boots_0.sfq",
+      "body": "a",
+      "slot": "boots",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual_2.gltf",
+      "source_sha256": "55c654d09a2a5ff6e3bd6158d4a1b462f181cd6f1e12a0f5e9d959f9c3abc438",
+      "node": "Casual2_Feet"
+    },
+    {
+      "triangles": 464,
+      "sha256": "f3f4f4fbf33d1289b6da3f79f0207f79f8202c5915eb14a440688d323b2b2e44",
+      "bytes": 18568,
+      "file": "a_boots_1.sfq",
+      "body": "a",
+      "slot": "boots",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e49f8ec0f8a7de72dd26b1c01e6413c9a87a9116eeee21f9364ccd36bc286335",
+      "node": "Worker_Feet"
+    },
+    {
+      "triangles": 512,
+      "sha256": "97c0a61a83fce3d5539249e47dcd9213d392410f325c0766c9761fb182b2537d",
+      "bytes": 20488,
+      "file": "a_boots_2.sfq",
+      "body": "a",
+      "slot": "boots",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Casual_Hoodie.gltf",
+      "source_sha256": "dd74886c26998a0fa888b4ce557a0932d7d97b0265dd4c763154d081b7a6cb98",
+      "node": "Casual_Feet"
+    },
+    {
+      "triangles": 552,
+      "sha256": "3081cc8c24573c10b110889e8cf1c47474f120c06f85a9eab61a81b65d345037",
+      "bytes": 22088,
+      "file": "a_boots_3.sfq",
+      "body": "a",
+      "slot": "boots",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "f9224072f5e6cbb207eca250faa7f1868614a1a984074fe79c7b2862df4feb42",
+      "node": "Punk_Feet"
+    },
+    {
+      "triangles": 576,
+      "sha256": "9bb2a4e7f26d7d282e30c9ddd660dc1b91f82eb78cc5936db566c77526ef9057",
+      "bytes": 23048,
+      "file": "a_boots_4.sfq",
+      "body": "a",
+      "slot": "boots",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Spacesuit.gltf",
+      "source_sha256": "33e0e0fbc6140ffc936a099fd84a274be406115c4b32aa0a697641710b67392a",
+      "node": "SpaceSuit_Feet"
+    },
+    {
+      "triangles": 2526,
+      "sha256": "763f382a566a70197d338529319412dfd99d207081f0751c1d38efa9852d0c6d",
+      "bytes": 101048,
+      "file": "b_head_0.sfq",
+      "body": "b",
+      "slot": "head",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual.gltf",
+      "source_sha256": "b0fe6e92219cd71808844a20a1a8b960fd1cf640a6546dc6362b5add6604e87c",
+      "node": "Casual_Head"
+    },
+    {
+      "triangles": 2148,
+      "sha256": "422515354dc2d4eb11b04ab6f21f7afba275553220ef1ab924e615663faa92ce",
+      "bytes": 85928,
+      "file": "b_head_1.sfq",
+      "body": "b",
+      "slot": "head",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e2bfc1039f429e870a0119e274c2dd45f6304f00c39f4570dfeb9ed4d97a063d",
+      "node": "Worker_Head"
+    },
+    {
+      "triangles": 646,
+      "sha256": "8a3a6c3c56b98d902e68a0a8e92a11b5bfcf0ec39fb3ff6fba0a35d93dcca1e5",
+      "bytes": 25848,
+      "file": "b_head_2.sfq",
+      "body": "b",
+      "slot": "head",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "65094211e53b49f6a834c617cc056834686fe794a0b515a6b97faa3e1130cc95",
+      "node": "Adventurer_Head"
+    },
+    {
+      "triangles": 2848,
+      "sha256": "71864ed3b99613135b47966b0640b0a335af9dfbf0f6cdcbc54b0ffa5c23455b",
+      "bytes": 113928,
+      "file": "b_head_3.sfq",
+      "body": "b",
+      "slot": "head",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Soldier.gltf",
+      "source_sha256": "37112e60af92ff84d882a34e21f0f78a2afc14282e950fb0e3652e51d06e0b2d",
+      "node": "Soldier_Head"
+    },
+    {
+      "triangles": 2582,
+      "sha256": "7339362dda4ad4e74359684da1c48a21e2b84df1bfee46ccfce6a942146f7fcc",
+      "bytes": 103288,
+      "file": "b_head_4.sfq",
+      "body": "b",
+      "slot": "head",
+      "variant": 4,
+      "source": "Individual Characters/glTF/SciFi.gltf",
+      "source_sha256": "86bcb11a1bc18c744a23abe5e7bd4cc95e636ba1f405cecdbd5a0e2f7214b802",
+      "node": "SciFi_Head"
+    },
+    {
+      "triangles": 2654,
+      "sha256": "2886496fc823600f148c43be494c29c183ac4b408e8bff24bb6bc502cfa6619f",
+      "bytes": 106168,
+      "file": "b_top_0.sfq",
+      "body": "b",
+      "slot": "top",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual.gltf",
+      "source_sha256": "b0fe6e92219cd71808844a20a1a8b960fd1cf640a6546dc6362b5add6604e87c",
+      "node": "Casual_Body"
+    },
+    {
+      "triangles": 2610,
+      "sha256": "1898f7ea834e8e9e054d0e466670ac046b5fcf628090700039b37d6fd748c9d3",
+      "bytes": 104408,
+      "file": "b_top_1.sfq",
+      "body": "b",
+      "slot": "top",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e2bfc1039f429e870a0119e274c2dd45f6304f00c39f4570dfeb9ed4d97a063d",
+      "node": "Worker_Body"
+    },
+    {
+      "triangles": 4066,
+      "sha256": "ac5aaf98e5ebfb45e4e4dcdf513e9ce649d3d92719454df2561e678522cb155d",
+      "bytes": 162648,
+      "file": "b_top_2.sfq",
+      "body": "b",
+      "slot": "top",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "65094211e53b49f6a834c617cc056834686fe794a0b515a6b97faa3e1130cc95",
+      "node": "Adventurer_Body"
+    },
+    {
+      "triangles": 3118,
+      "sha256": "1e1cb0f4ce7f490ef932fe953c4d7f6733b037a2e802f99f7909b026ef479457",
+      "bytes": 124728,
+      "file": "b_top_3.sfq",
+      "body": "b",
+      "slot": "top",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "61cc7f85a8e9b700cdb92ae8ebd6e3bdd1e8a510b57027f6c7d8c2b6ff3b0e0f",
+      "node": "Punk_Body"
+    },
+    {
+      "triangles": 3214,
+      "sha256": "158a53397a2ae7a4e6b1b1d619106a7025a746265d3efa354fa1d612d4851750",
+      "bytes": 128568,
+      "file": "b_top_4.sfq",
+      "body": "b",
+      "slot": "top",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Medieval.gltf",
+      "source_sha256": "32c3cd6d4e59bd1f433bc5eeca788b1430399ef15dfd2e0fb4a038a967c0c293",
+      "node": "Medieval_Body"
+    },
+    {
+      "triangles": 706,
+      "sha256": "3bcddf235b71399d93f477ba0ffe4bc18a80bd338a9ca1a5c25c461626f9b9cc",
+      "bytes": 28248,
+      "file": "b_legs_0.sfq",
+      "body": "b",
+      "slot": "legs",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual.gltf",
+      "source_sha256": "b0fe6e92219cd71808844a20a1a8b960fd1cf640a6546dc6362b5add6604e87c",
+      "node": "Casual_Legs"
+    },
+    {
+      "triangles": 832,
+      "sha256": "b467ea325aa1cb55e43c8c88b9333da5d6e7b3e82dc154da9efbacc4259d7b52",
+      "bytes": 33288,
+      "file": "b_legs_1.sfq",
+      "body": "b",
+      "slot": "legs",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e2bfc1039f429e870a0119e274c2dd45f6304f00c39f4570dfeb9ed4d97a063d",
+      "node": "Worker_Legs"
+    },
+    {
+      "triangles": 1328,
+      "sha256": "2d6e481d4c37a67dddfa92c50f38dd8a591488abac0d6b5809dd51ef7c56bdba",
+      "bytes": 53128,
+      "file": "b_legs_2.sfq",
+      "body": "b",
+      "slot": "legs",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "65094211e53b49f6a834c617cc056834686fe794a0b515a6b97faa3e1130cc95",
+      "node": "Adventurer_Legs"
+    },
+    {
+      "triangles": 732,
+      "sha256": "cf217d5e650193fea870cc37ea805a141e903625eadd362147cf5d2dee641ed9",
+      "bytes": 29288,
+      "file": "b_legs_3.sfq",
+      "body": "b",
+      "slot": "legs",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "61cc7f85a8e9b700cdb92ae8ebd6e3bdd1e8a510b57027f6c7d8c2b6ff3b0e0f",
+      "node": "Punk_Legs"
+    },
+    {
+      "triangles": 598,
+      "sha256": "a1efc05586dfc380a6be7d7316c00dae1bc2ccdda5969def3593f02f3ca3da7c",
+      "bytes": 23928,
+      "file": "b_legs_4.sfq",
+      "body": "b",
+      "slot": "legs",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Medieval.gltf",
+      "source_sha256": "32c3cd6d4e59bd1f433bc5eeca788b1430399ef15dfd2e0fb4a038a967c0c293",
+      "node": "Medieval_Legs"
+    },
+    {
+      "triangles": 538,
+      "sha256": "cb5f0b31025183dd5f7e66659e7dad5001e01b9f48e590a48fb13490c64eebfd",
+      "bytes": 21528,
+      "file": "b_boots_0.sfq",
+      "body": "b",
+      "slot": "boots",
+      "variant": 0,
+      "source": "Individual Characters/glTF/Casual.gltf",
+      "source_sha256": "b0fe6e92219cd71808844a20a1a8b960fd1cf640a6546dc6362b5add6604e87c",
+      "node": "Casual_Feet"
+    },
+    {
+      "triangles": 522,
+      "sha256": "bbda7ed8317a93240424d76f38c37d589ef63c77eb1ef674d520a99bbf1206bb",
+      "bytes": 20888,
+      "file": "b_boots_1.sfq",
+      "body": "b",
+      "slot": "boots",
+      "variant": 1,
+      "source": "Individual Characters/glTF/Worker.gltf",
+      "source_sha256": "e2bfc1039f429e870a0119e274c2dd45f6304f00c39f4570dfeb9ed4d97a063d",
+      "node": "Worker_Feet"
+    },
+    {
+      "triangles": 772,
+      "sha256": "35cc4416f64a4e622c4cf3bcc3deeff1c94036b92b0a470a9243c27a2cec3043",
+      "bytes": 30888,
+      "file": "b_boots_2.sfq",
+      "body": "b",
+      "slot": "boots",
+      "variant": 2,
+      "source": "Individual Characters/glTF/Adventurer.gltf",
+      "source_sha256": "65094211e53b49f6a834c617cc056834686fe794a0b515a6b97faa3e1130cc95",
+      "node": "Adventurer_Feet"
+    },
+    {
+      "triangles": 720,
+      "sha256": "6ee449e516d6cb522451c696902d64985c6129790c1e2ba71f5f938c2d82db49",
+      "bytes": 28808,
+      "file": "b_boots_3.sfq",
+      "body": "b",
+      "slot": "boots",
+      "variant": 3,
+      "source": "Individual Characters/glTF/Punk.gltf",
+      "source_sha256": "61cc7f85a8e9b700cdb92ae8ebd6e3bdd1e8a510b57027f6c7d8c2b6ff3b0e0f",
+      "node": "Punk_Feet"
+    },
+    {
+      "triangles": 570,
+      "sha256": "f1f7e145685641c51bb41bc20a2ce34d0361d08b1426730ae50089f961077aa3",
+      "bytes": 22808,
+      "file": "b_boots_4.sfq",
+      "body": "b",
+      "slot": "boots",
+      "variant": 4,
+      "source": "Individual Characters/glTF/Medieval.gltf",
+      "source_sha256": "32c3cd6d4e59bd1f433bc5eeca788b1430399ef15dfd2e0fb4a038a967c0c293",
+      "node": "Medieval_Feet"
+    }
+  ],
+  "nature": {
+    "archive": "Stylized Nature MegaKit[Standard].zip",
+    "sha256": "298f6732b872e4cf7b30e6e7abf9641c7f6dc6b326df37ac089533ed7e3d58c9",
+    "models": [
+      {
+        "name": "glTF/Bush_Common.gltf",
+        "triangles": 900,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Bush_Common_Flowers.gltf",
+        "triangles": 1368,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Clover_1.gltf",
+        "triangles": 379,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Clover_2.gltf",
+        "triangles": 615,
+        "textures": 1
+      },
+      {
+        "name": "glTF/CommonTree_1.gltf",
+        "triangles": 6265,
+        "textures": 3
+      },
+      {
+        "name": "glTF/CommonTree_2.gltf",
+        "triangles": 5648,
+        "textures": 3
+      },
+      {
+        "name": "glTF/CommonTree_3.gltf",
+        "triangles": 3505,
+        "textures": 3
+      },
+      {
+        "name": "glTF/CommonTree_4.gltf",
+        "triangles": 4066,
+        "textures": 3
+      },
+      {
+        "name": "glTF/CommonTree_5.gltf",
+        "triangles": 3182,
+        "textures": 3
+      },
+      {
+        "name": "glTF/DeadTree_1.gltf",
+        "triangles": 6169,
+        "textures": 2
+      },
+      {
+        "name": "glTF/DeadTree_2.gltf",
+        "triangles": 6557,
+        "textures": 2
+      },
+      {
+        "name": "glTF/DeadTree_3.gltf",
+        "triangles": 5802,
+        "textures": 2
+      },
+      {
+        "name": "glTF/DeadTree_4.gltf",
+        "triangles": 5702,
+        "textures": 2
+      },
+      {
+        "name": "glTF/DeadTree_5.gltf",
+        "triangles": 5648,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Fern_1.gltf",
+        "triangles": 288,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Flower_3_Group.gltf",
+        "triangles": 755,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Flower_3_Single.gltf",
+        "triangles": 285,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Flower_4_Group.gltf",
+        "triangles": 1690,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Flower_4_Single.gltf",
+        "triangles": 642,
+        "textures": 2
+      },
+      {
+        "name": "glTF/Grass_Common_Short.gltf",
+        "triangles": 155,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Grass_Common_Tall.gltf",
+        "triangles": 326,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Grass_Wispy_Short.gltf",
+        "triangles": 494,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Grass_Wispy_Tall.gltf",
+        "triangles": 622,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Mushroom_Common.gltf",
+        "triangles": 880,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Mushroom_Laetiporus.gltf",
+        "triangles": 3216,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Round_1.gltf",
+        "triangles": 136,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Round_2.gltf",
+        "triangles": 114,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Round_3.gltf",
+        "triangles": 128,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Round_4.gltf",
+        "triangles": 126,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Round_5.gltf",
+        "triangles": 124,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_1.gltf",
+        "triangles": 104,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_2.gltf",
+        "triangles": 78,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_3.gltf",
+        "triangles": 52,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_4.gltf",
+        "triangles": 48,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_5.gltf",
+        "triangles": 72,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pebble_Square_6.gltf",
+        "triangles": 65,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Petal_1.gltf",
+        "triangles": 13,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Petal_2.gltf",
+        "triangles": 15,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Petal_3.gltf",
+        "triangles": 15,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Petal_4.gltf",
+        "triangles": 30,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Petal_5.gltf",
+        "triangles": 15,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Pine_1.gltf",
+        "triangles": 3947,
+        "textures": 3
+      },
+      {
+        "name": "glTF/Pine_2.gltf",
+        "triangles": 3648,
+        "textures": 3
+      },
+      {
+        "name": "glTF/Pine_3.gltf",
+        "triangles": 4964,
+        "textures": 3
+      },
+      {
+        "name": "glTF/Pine_4.gltf",
+        "triangles": 3370,
+        "textures": 3
+      },
+      {
+        "name": "glTF/Pine_5.gltf",
+        "triangles": 1646,
+        "textures": 3
+      },
+      {
+        "name": "glTF/Plant_1.gltf",
+        "triangles": 120,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Plant_1_Big.gltf",
+        "triangles": 360,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Plant_7.gltf",
+        "triangles": 48,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Plant_7_Big.gltf",
+        "triangles": 112,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Round_Small_1.gltf",
+        "triangles": 998,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Round_Small_2.gltf",
+        "triangles": 1126,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Round_Small_3.gltf",
+        "triangles": 1002,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Round_Thin.gltf",
+        "triangles": 2254,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Round_Wide.gltf",
+        "triangles": 3500,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Square_Small_1.gltf",
+        "triangles": 783,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Square_Small_2.gltf",
+        "triangles": 559,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Square_Small_3.gltf",
+        "triangles": 568,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Square_Thin.gltf",
+        "triangles": 1793,
+        "textures": 1
+      },
+      {
+        "name": "glTF/RockPath_Square_Wide.gltf",
+        "triangles": 2256,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Rock_Medium_1.gltf",
+        "triangles": 342,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Rock_Medium_2.gltf",
+        "triangles": 244,
+        "textures": 1
+      },
+      {
+        "name": "glTF/Rock_Medium_3.gltf",
+        "triangles": 522,
+        "textures": 1
+      },
+      {
+        "name": "glTF/TwistedTree_1.gltf",
+        "triangles": 9564,
+        "textures": 3
+      },
+      {
+        "name": "glTF/TwistedTree_2.gltf",
+        "triangles": 9134,
+        "textures": 3
+      },
+      {
+        "name": "glTF/TwistedTree_3.gltf",
+        "triangles": 10089,
+        "textures": 3
+      },
+      {
+        "name": "glTF/TwistedTree_4.gltf",
+        "triangles": 9600,
+        "textures": 3
+      },
+      {
+        "name": "glTF/TwistedTree_5.gltf",
+        "triangles": 10104,
+        "textures": 3
+      }
+    ],
+    "status": "68 audited; selected models baked into two fixed 2D backgrounds",
+    "baked_scenes": [
+      {
+        "scene": "forest",
+        "file": "scene_forest.png",
+        "sha256": "948f3ee41b1658b768a532a2312cd95dcf49fd8660172e45b7ca812f8dc39b92",
+        "bytes": 46665,
+        "models": [
+          "glTF/Bush_Common.gltf",
+          "glTF/CommonTree_1.gltf",
+          "glTF/Fern_1.gltf",
+          "glTF/Grass_Common_Short.gltf",
+          "glTF/Pebble_Round_1.gltf",
+          "glTF/Pine_1.gltf",
+          "glTF/Rock_Medium_1.gltf"
+        ]
+      },
+      {
+        "scene": "desert",
+        "file": "scene_desert.png",
+        "sha256": "d996ec7c450ab75bfe1f6ac00302d03c686b0369076885fc8ffa54a9c1a2a8a5",
+        "bytes": 39237,
+        "models": [
+          "glTF/DeadTree_1.gltf",
+          "glTF/Pebble_Round_1.gltf",
+          "glTF/Pebble_Square_1.gltf",
+          "glTF/Rock_Medium_1.gltf",
+          "glTF/Rock_Medium_2.gltf"
+        ]
+      }
+    ]
+  }
+}
