@@ -49,6 +49,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import com.diegoluan.lumis.CoreView
+import com.diegoluan.lumis.CoreStatus
+import com.diegoluan.lumis.CoreProfileCard
+import com.diegoluan.lumis.LumisIsolation
+import com.diegoluan.lumis.rememberCoreProfile
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -82,6 +87,7 @@ import com.diegoluan.stackfactory.audio.GameAudioController
 import com.diegoluan.stackfactory.checkin.FiveDayCheckInRepository
 import com.diegoluan.stackfactory.checkin.CheckInState
 import com.diegoluan.stackfactory.checkin.CheckInDashboard
+import com.diegoluan.stackfactory.avatar.AvatarStudioScreen
 import com.diegoluan.stackfactory.lumis.LumisRepository
 import com.diegoluan.stackfactory.lumis.LumisSnapshot
 import com.diegoluan.stackfactory.lumis.LumisWalletCard
@@ -104,8 +110,29 @@ import com.google.android.ump.ConsentInformation
 
 private const val LOG_TAG = "StackFactory"
 
+private inline fun optionalOperation(name: String, block: () -> Unit) {
+    try {
+        block()
+    } catch (cancelled: java.util.concurrent.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(LOG_TAG, "Optional operation failed: $name", error)
+    }
+}
+
 class MainActivity : ComponentActivity() {
-    private val stackAuthController by lazy { StackAuthController(this) }
+    private var controllersReady by mutableStateOf(false)
+    private var preloadStage by mutableStateOf(0)
+    private var preloadEnabled = false
+    private var optionalStartupReady = false
+    private var optionalServicesStarted = false
+    private var consentRequested = false
+    private var privacyFormActive = false
+    private var adsConsentConfirmed = false
+    private var updateRequestPending = false
+    private var updateFlowActive = false
+    private val stackAuthControllerDelegate = lazy { StackAuthController(this) }
+    private val stackAuthController by stackAuthControllerDelegate
     private lateinit var rewardedAdManager: RewardedAdManager
     private lateinit var adManager: AdManager
     private lateinit var audioController: GameAudioController
@@ -122,6 +149,7 @@ class MainActivity : ComponentActivity() {
     private val updateLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
+        updateFlowActive = false
         if (result.resultCode != RESULT_OK) {
             Log.i(LOG_TAG, "Atualização não concluída: código ${result.resultCode}")
             // O Google Play pode permitir que o usuário recuse a atualização.
@@ -131,147 +159,207 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        StackTelemetry.initialize(this)
-        com.diegoluan.stackfactory.referral.ReferralAttribution.captureFromGooglePlay(this, intent)
-
-        // O agendamento não deve impedir a inicialização da interface.
-        try {
-            MissionReminderScheduler.schedule(this)
-        } catch (exception: Exception) {
-            Log.e(LOG_TAG, "Falha ao agendar lembretes", exception)
+        // Do not install production App Check in the isolated debug lab.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            optionalOperation("Lumis App Check") { com.diegoluan.lumis.initializeLumisAppCheck(this) }
         }
-
-        audioController = GameAudioController(this)
-        adManager = AdManager(
-            this,
-            onAdStarted = { audioController.pauseForAd() },
-            onAdFinished = { audioController.resumeAfterAd() }
-        )
-        rewardedAdManager = RewardedAdManager(
-            this,
-            onAdStarted = { audioController.pauseForAd() },
-            onAdFinished = { audioController.resumeAfterAd() }
-        )
-        playGamesController = PlayGamesController(this) { intent ->
-            playGamesUiLauncher.launch(intent)
-        }
-        playGamesController.initialize()
-        requestAdsConsent()
-        checkForPlayUpdate()
-
+        preloadEnabled = com.diegoluan.stackfactory.game.SpritePreloader.enabled(this)
+        // Install the native window before optional SDKs can open their own UI.
         setContent {
             StackFactoryTheme {
-                StackAuthGate(stackAuthController) {
-                StackFactoryApp(
-                    authController = stackAuthController,
-                    adManager = adManager,
-                    rewardedAdManager = rewardedAdManager,
-                    audioController = audioController,
-                    playGamesController = playGamesController,
-                    adsReady = adsReady,
-                    privacyRequired = privacyRequired,
-                    onPrivacyOptions = { showPrivacyOptions() }
-                )
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (isFinishing || isDestroyed) return@LaunchedEffect
+                    if (preloadEnabled) {
+                        preloadStage = 1
+                        com.diegoluan.stackfactory.game.SpritePreloader.warm(this@MainActivity)
+                        if (isFinishing || isDestroyed) return@LaunchedEffect
+                        preloadStage = 2
+                        androidx.compose.runtime.withFrameNanos { }
+                    }
+                    initializeControllers()
+                    preloadStage = 3
+                    controllersReady = true
+                    androidx.compose.runtime.withFrameNanos { }
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (isFinishing || isDestroyed) return@LaunchedEffect
+                    optionalStartupReady = true
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        optionalOperation("telemetry foreground") { StackTelemetry.onForeground(this@MainActivity) }
+                    }
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        startOptionalServices()
+                    }
+                }
+                if (controllersReady) {
+                    StackAuthGate(stackAuthController) {
+                        key(stackAuthController.user?.uid) {
+                        StackFactoryApp(
+                            authController = stackAuthController,
+                            adManager = adManager,
+                            rewardedAdManager = rewardedAdManager,
+                            audioController = audioController,
+                            playGamesController = playGamesController,
+                            adsReady = adsReady,
+                            privacyRequired = privacyRequired,
+                            onPrivacyOptions = { showPrivacyOptions() }
+                        )
+                        }
+                    }
+                } else {
+                    if (preloadEnabled) {
+                        com.diegoluan.stackfactory.game.PreloadScreen(preloadStage)
+                    } else Box(
+                        Modifier.fillMaxSize().background(Color(0xFF080C20)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("STACK FACTORY", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
     }
 
-    /**
-     * Consulta a Play Store e inicia uma atualização imediata, quando disponível.
-     * Aplica-se a instalações compatíveis com o Google Play; não força instalação
-     * silenciosa nem impede que o jogador cancele.
-     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            com.diegoluan.stackfactory.game.SpritePreloader.trim()
+        }
+    }
+
+    private fun initializeControllers() {
+        audioController = GameAudioController(this)
+        adManager = AdManager(this,
+            onAdStarted = { optionalOperation("audio pause") { audioController.pauseForAd() } },
+            onAdFinished = { optionalOperation("audio resume") { audioController.resumeAfterAd() } }
+        )
+        rewardedAdManager = RewardedAdManager(this,
+            onAdStarted = { optionalOperation("audio pause") { audioController.pauseForAd() } },
+            onAdFinished = { optionalOperation("audio resume") { audioController.resumeAfterAd() } }
+        )
+        playGamesController = PlayGamesController(this) { intent ->
+            if (isUiActive()) optionalOperation("Play Games UI") { playGamesUiLauncher.launch(intent) }
+        }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            optionalOperation("audio resume") { audioController.onResume() }
+        }
+    }
+
+    private fun isUiActive(): Boolean = !isFinishing && !isDestroyed &&
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    private fun startOptionalServices() {
+        if (!optionalStartupReady || !isUiActive()) return
+        if (!optionalServicesStarted) {
+            optionalServicesStarted = true
+            optionalOperation("referral") {
+                com.diegoluan.stackfactory.referral.ReferralAttribution.captureFromGooglePlay(this, intent)
+            }
+            optionalOperation("mission reminders") { MissionReminderScheduler.schedule(this) }
+            optionalOperation("Play Games initialization") { playGamesController.initialize() }
+        }
+        optionalOperation("Play Games refresh") { playGamesController.refreshAuthentication() }
+        requestAdsConsent()
+        checkForPlayUpdate()
+    }
+
+    /** Recover only an update that is already in progress. */
     private fun checkForPlayUpdate() {
-        inAppUpdateManager.appUpdateInfo
-            .addOnSuccessListener { info ->
-                if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                    info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
-                ) {
-                    try {
-                        inAppUpdateManager.startUpdateFlowForResult(
-                            info,
-                            updateLauncher,
-                            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
-                        )
-                    } catch (error: Exception) {
-                        Log.w(LOG_TAG, "Não foi possível iniciar a atualização", error)
+        // Stability release: do not open NEW immediate update flows at startup.
+        // Only recover an already-started immediate update.
+        if (!isUiActive() || updateRequestPending || updateFlowActive) return
+        optionalOperation("Play update query") {
+            val task = inAppUpdateManager.appUpdateInfo
+            updateRequestPending = true
+            task.addOnCompleteListener { result ->
+                updateRequestPending = false
+                if (isUiActive() && result.isSuccessful && !updateFlowActive) {
+                    optionalOperation("resume Play update") {
+                        val info = result.result ?: return@addOnCompleteListener
+                        if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                            updateFlowActive = inAppUpdateManager.startUpdateFlowForResult(
+                                info, updateLauncher,
+                                AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
+                            )
+                        }
                     }
                 }
             }
-            .addOnFailureListener { error ->
-                Log.d(LOG_TAG, "Atualização pela Play Store indisponível", error)
-            }
+        }
     }
 
     /** Retoma atualização imediata iniciada anteriormente, se interrompida. */
     override fun onResume() {
         super.onResume()
-        if (::audioController.isInitialized) audioController.onResume()
-        if (::playGamesController.isInitialized) playGamesController.refreshAuthentication()
-        inAppUpdateManager.appUpdateInfo
-            .addOnSuccessListener { info ->
-                if (info.updateAvailability() ==
-                    UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
-                ) {
-                    try {
-                        inAppUpdateManager.startUpdateFlowForResult(
-                            info,
-                            updateLauncher,
-                            AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
-                        )
-                    } catch (error: Exception) {
-                        Log.w(LOG_TAG, "Não foi possível retomar a atualização", error)
-                    }
-                }
-            }
-            .addOnFailureListener { error ->
-                Log.d(LOG_TAG, "Verificação de atualização em andamento indisponível", error)
-            }
+        if (::audioController.isInitialized) optionalOperation("audio resume") { audioController.onResume() }
+        // Lifecycle reaches RESUMED after the Activity callback returns.
+        if (optionalStartupReady) android.os.Handler(android.os.Looper.getMainLooper()).post {
+            startOptionalServices()
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        StackTelemetry.onForeground(this)
+        if (optionalStartupReady) optionalOperation("telemetry foreground") { StackTelemetry.onForeground(this) }
     }
 
     override fun onStop() {
-        StackTelemetry.onBackground(this)
+        if (optionalStartupReady) optionalOperation("telemetry background") { StackTelemetry.onBackground(this) }
         super.onStop()
     }
 
     override fun onPause() {
-        if (::audioController.isInitialized) audioController.onPause()
+        if (::audioController.isInitialized) optionalOperation("audio pause") { audioController.onPause() }
         super.onPause()
     }
 
     override fun onDestroy() {
-        if (::adManager.isInitialized) adManager.clear()
-        if (::rewardedAdManager.isInitialized) rewardedAdManager.clear()
-        if (::audioController.isInitialized) audioController.release()
+        if (stackAuthControllerDelegate.isInitialized()) {
+            optionalOperation("auth release") { stackAuthController.close() }
+        }
+        disableAds()
+        if (::audioController.isInitialized) optionalOperation("audio release") { audioController.release() }
         super.onDestroy()
     }
 
     private fun requestAdsConsent() {
-        val info = UserMessagingPlatform.getConsentInformation(this)
-        val params = ConsentRequestParameters.Builder().build()
-        info.requestConsentInfoUpdate(
-            this,
-            params,
-            {
-                updatePrivacyOptions()
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) {
-                    updatePrivacyOptions()
-                    updateAdsAvailability()
+        if (!isUiActive() || consentRequested) return
+        consentRequested = true
+        try {
+            val info = UserMessagingPlatform.getConsentInformation(this)
+            val params = ConsentRequestParameters.Builder().build()
+            info.requestConsentInfoUpdate(this, params, {
+                if (!isUiActive()) {
+                    consentRequested = false
+                } else {
+                    try {
+                        updatePrivacyOptions()
+                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { formError ->
+                            if (!isFinishing && !isDestroyed) {
+                                optionalOperation("privacy status") { updatePrivacyOptions() }
+                                adsConsentConfirmed = formError == null
+                                if (adsConsentConfirmed) updateAdsAvailability()
+                                else disableAds()
+                            }
+                        }
+                    } catch (error: Exception) {
+                        Log.w(LOG_TAG, "Consent form unavailable", error)
+                        disableAds()
+                    }
                 }
-                updateAdsAvailability()
-            },
-            { error ->
+            }, { error ->
                 Log.w(LOG_TAG, "UMP: ${error.message}")
-                updatePrivacyOptions()
-                updateAdsAvailability()
-            }
-        )
+                // Do not initiate ads when this session's consent refresh fails.
+                if (!isFinishing && !isDestroyed) {
+                    optionalOperation("privacy status") { updatePrivacyOptions() }
+                    disableAds()
+                }
+            })
+        } catch (error: Exception) {
+            Log.w(LOG_TAG, "Consent initialization failed", error)
+            disableAds()
+        }
     }
 
     private fun updatePrivacyOptions() {
@@ -281,46 +369,71 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPrivacyOptions() {
-        UserMessagingPlatform.showPrivacyOptionsForm(this) { error ->
-            if (error != null) Log.w(LOG_TAG, "UMP: ${error.message}")
-            // Descarta anúncios previamente carregados para que as próximas
-            // solicitações respeitem as escolhas de privacidade mais recentes.
-            adManager.clear()
-            rewardedAdManager.clear()
-            adsReady = false
-            updatePrivacyOptions()
-            updateAdsAvailability()
+        if (!isUiActive() || privacyFormActive) return
+        privacyFormActive = true
+        adsConsentConfirmed = false
+        disableAds()
+        try {
+            UserMessagingPlatform.showPrivacyOptionsForm(this) { error ->
+                privacyFormActive = false
+                if (!isFinishing && !isDestroyed) {
+                    optionalOperation("privacy status") { updatePrivacyOptions() }
+                    adsConsentConfirmed = error == null
+                    if (adsConsentConfirmed) updateAdsAvailability()
+                    else Log.w(LOG_TAG, "UMP: ${error?.message}")
+                }
+            }
+        } catch (error: Exception) {
+            privacyFormActive = false
+            Log.w(LOG_TAG, "Privacy form unavailable", error)
         }
     }
 
+    private fun disableAds() {
+        adsReady = false
+        optionalOperation("clear interstitial") { if (::adManager.isInitialized) adManager.clear() }
+        optionalOperation("clear rewarded") { if (::rewardedAdManager.isInitialized) rewardedAdManager.clear() }
+    }
+
     private fun updateAdsAvailability() {
-        val allowed = UserMessagingPlatform.getConsentInformation(this).canRequestAds()
-        if (!allowed) {
-            adsReady = false
-            adManager.clear()
-            rewardedAdManager.clear()
-            return
-        }
-        if (!adsInitialized) {
-            if (initializingAds) return
-            initializingAds = true
-            Thread {
-                MobileAds.initialize(this) {
-                    runOnUiThread {
-                        initializingAds = false
-                        adsInitialized = true
-                        // Confere novamente o consentimento antes de solicitar anúncios.
-                        updateAdsAvailability()
+        if (isFinishing || isDestroyed || privacyFormActive || !adsConsentConfirmed) return
+        try {
+            if (!UserMessagingPlatform.getConsentInformation(this).canRequestAds()) {
+                disableAds()
+                return
+            }
+            if (!adsInitialized) {
+                if (initializingAds) return
+                initializingAds = true
+                Thread {
+                    try {
+                        MobileAds.initialize(applicationContext) {
+                            runOnUiThread {
+                                initializingAds = false
+                                if (!isFinishing && !isDestroyed) {
+                                    adsInitialized = true
+                                    updateAdsAvailability()
+                                }
+                            }
+                        }
+                    } catch (error: Exception) {
+                        Log.w(LOG_TAG, "Mobile Ads initialization failed", error)
+                        runOnUiThread {
+                            initializingAds = false
+                            if (!isDestroyed) disableAds()
+                        }
                     }
-                }
-            }.start()
-            return
+                }.start()
+                return
+            }
+            if (adsReady) return
+            adManager.loadInterstitial()
+            rewardedAdManager.load()
+            adsReady = true
+        } catch (error: Exception) {
+            Log.w(LOG_TAG, "Ads unavailable", error)
+            disableAds()
         }
-        // Evita novas solicitações redundantes causadas por callbacks do UMP.
-        if (adsReady) return
-        adsReady = true
-        adManager.loadInterstitial()
-        rewardedAdManager.load()
     }
 }
 
@@ -339,10 +452,12 @@ private fun StackFactoryApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val cloudProgress = remember(context) { PlayerProgressCloud(context) }
     val signedUid = authController.user?.uid
+    val universalUid = authController.user?.takeUnless { it.isAnonymous }?.uid
+    val (coreView, refreshCore) = rememberCoreProfile(universalUid, "stackfactory")
     // Backup and high-score recovery run in the background; the player is
     // never asked to start or monitor cloud synchronization manually.
     LaunchedEffect(signedUid) {
-        signedUid?.let { uid -> com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, uid) }
+        signedUid?.let { uid -> optionalOperation("authenticated referral") { com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, uid) } }
         signedUid?.let { uid ->
             runCatching { cloudProgress.schedule(uid) }
                 .onFailure { Log.w("StackProgress", "Could not schedule cloud backup", it) }
@@ -356,12 +471,19 @@ private fun StackFactoryApp(
     val missionManager = remember(context) { DailyMissionManager(context) }
     val checkInRepo = remember(context) { FiveDayCheckInRepository(context) }
     var checkInState by remember(checkInRepo) { mutableStateOf(checkInRepo.current()) }
-    val lumisRepo = remember(context) { LumisRepository(context) }
+    val lumisRepo = remember(context, signedUid) { LumisRepository(context, LumisIsolation.localWallet(signedUid)) }
     var lumisState by remember(lumisRepo) {
         mutableStateOf(lumisRepo.snapshot(checkInState.dayKey))
     }
+    DisposableEffect(lumisRepo, cloudProgress) {
+        onDispose {
+            optionalOperation("close wallet database") { lumisRepo.close() }
+            optionalOperation("close progress database") { cloudProgress.close() }
+        }
+    }
 
     var playing by remember { mutableStateOf(false) }
+    var avatarOpen by remember { mutableStateOf(false) }
     var telemetryEnabled by remember { mutableStateOf(StackTelemetry.isEnabled(context)) }
     var musicEnabled by remember { mutableStateOf(audioController.musicEnabled) }
     var effectsEnabled by remember { mutableStateOf(audioController.effectsEnabled) }
@@ -379,17 +501,19 @@ private fun StackFactoryApp(
         // O WorkManager já agenda os lembretes; o Android controla a exibição.
     }
 
-    fun refreshMission() {
+    fun refreshMission(includeWallet: Boolean = true) {
         mission = missionManager.today()
         streak = missionManager.streak()
         checkInState = checkInRepo.current()
-        lumisState = lumisRepo.snapshot(checkInState.dayKey)
+        // Wallet is only rendered in StartScreen. Actual awards still update it
+        // synchronously, and menu/resume/periodic refreshes still read SQLite.
+        if (includeWallet) lumisState = lumisRepo.snapshot(checkInState.dayKey)
     }
 
     fun startGame() {
         runCatching { cloudProgress.beginGame(signedUid) }
             .onFailure { Log.w(LOG_TAG, "Falha local ao iniciar backup", it) }
-        StackTelemetry.gameStarted(context)
+        optionalOperation("StackTelemetry.gameStarted") { StackTelemetry.gameStarted(context) }
         playing = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -398,7 +522,7 @@ private fun StackFactoryApp(
             !permissionPrefs.getBoolean("requested", false)
         ) {
             permissionPrefs.edit().putBoolean("requested", true).apply()
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            optionalOperation("permissionLauncher.launch") { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
 
@@ -423,7 +547,7 @@ private fun StackFactoryApp(
 
     if (playing) {
         GameScreen(
-            onMissionUpdated = { refreshMission() },
+            onMissionUpdated = { refreshMission(includeWallet = false) },
             onBackToMenu = {
                 refreshMission()
                 runCatching { cloudProgress.schedule(signedUid) }
@@ -432,12 +556,12 @@ private fun StackFactoryApp(
             onGameFinished = { finalScore ->
                 runCatching { cloudProgress.finishGame(signedUid, finalScore) }
                     .onFailure { Log.w(LOG_TAG, "Falha local ao salvar partida", it) }
-                StackTelemetry.gameFinished(context, finalScore)
-                adManager.recordGameFinished()
-                playGamesController.onGameFinished(finalScore)
+                optionalOperation("StackTelemetry.gameFinished") { StackTelemetry.gameFinished(context, finalScore) }
+                optionalOperation("adManager.recordGameFinished") { adManager.recordGameFinished() }
+                optionalOperation("playGamesController.onGameFinished") { playGamesController.onGameFinished(finalScore) }
             },
             onScoreChanged = { currentScore ->
-                StackTelemetry.scoreChanged(context, currentScore)
+                optionalOperation("StackTelemetry.scoreChanged") { StackTelemetry.scoreChanged(context, currentScore) }
                 checkInState = checkInRepo.onScoreChanged(currentScore)
                 // A tela do jogo continua intacta. Concede apenas nos marcos de
                 // 40, 75 e 100 pontos, sempre com idempotencia no banco local.
@@ -447,24 +571,24 @@ private fun StackFactoryApp(
                         lumisState = lumisRepo.awardForProgress(checkInState)
                         val earnedUnits = (lumisState.balanceUnits - previousBalance)
                             .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-                        StackTelemetry.lumisGranted(context, earnedUnits)
+                        optionalOperation("StackTelemetry.lumisGranted") { StackTelemetry.lumisGranted(context, earnedUnits) }
                         cloudProgress.schedule(signedUid)
                     } catch (error: Exception) {
                         Log.e(LOG_TAG, "Falha ao registrar recompensa Lumis", error)
                     }
                 }
             },
-            onBlockPlaced = { audioController.playBlockImpact() },
+            onBlockPlaced = { optionalOperation("audioController.playBlockImpact") { audioController.playBlockImpact() } },
             onGameRestarted = {
                 runCatching { cloudProgress.beginGame(signedUid) }
-                StackTelemetry.gameStarted(context)
+                optionalOperation("StackTelemetry.gameStarted") { StackTelemetry.gameStarted(context) }
             },
-            onSkillSelected = { skill -> StackTelemetry.skillSelected(context, skill) },
+            onSkillSelected = { skill -> optionalOperation("StackTelemetry.skillSelected") { StackTelemetry.skillSelected(context, skill) } },
             onRewardedRecovery = { earned ->
                 if (adsReady) {
                     rewardedAdManager.show(
                         onEarned = {
-                            StackTelemetry.revived(context)
+                            optionalOperation("StackTelemetry.revived") { StackTelemetry.revived(context) }
                             earned()
                         },
                         onUnavailable = {
@@ -484,6 +608,12 @@ private fun StackFactoryApp(
             onProceedAfterGameOver = { action ->
                 if (adsReady) adManager.showIfDue(action) else action()
             }
+        )
+    } else if (avatarOpen) {
+        AvatarStudioScreen(
+            repository = lumisRepo,
+            dayKey = { checkInRepo.current().dayKey },
+            onClose = { refreshMission(); avatarOpen = false }
         )
     } else {
         StartScreen(
@@ -506,18 +636,22 @@ private fun StackFactoryApp(
             streak = streak,
             checkInState = checkInState,
             lumisState = lumisState,
+            coreView = coreView,
+            onCoreRefresh = refreshCore,
             playGamesAvailable = playGamesController.configured,
             playGamesConnected = playGamesController.authenticated,
             showLeaderboard = playGamesController.hasLeaderboard,
             showAchievements = playGamesController.hasAchievements,
-            onPlayGamesSignIn = { playGamesController.requestSignIn() },
-            onShowLeaderboard = { playGamesController.showLeaderboard() },
-            onShowAchievements = { playGamesController.showAchievements() },
+            onPlayGamesSignIn = { optionalOperation("playGamesController.requestSignIn") { playGamesController.requestSignIn() } },
+            onShowLeaderboard = { optionalOperation("playGamesController.showLeaderboard") { playGamesController.showLeaderboard() } },
+            onShowAchievements = { optionalOperation("playGamesController.showAchievements") { playGamesController.showAchievements() } },
             onStartGame = { startGame() },
+            onOpenAvatar = { avatarOpen = true },
             telemetryEnabled = telemetryEnabled,
             onTelemetryToggle = {
                 telemetryEnabled = !telemetryEnabled
-                StackTelemetry.setEnabled(context, telemetryEnabled)
+                optionalOperation("telemetry preference") { StackTelemetry.setEnabled(context, telemetryEnabled) }
+                telemetryEnabled = StackTelemetry.isEnabled(context)
             },
             showBanner = adsReady,
             showPrivacyOptions = privacyRequired,
@@ -526,11 +660,11 @@ private fun StackFactoryApp(
             effectsEnabled = effectsEnabled,
             onMusicToggle = {
                 musicEnabled = !musicEnabled
-                audioController.setMusicEnabled(musicEnabled)
+                optionalOperation("audioController.setMusicEnabled") { audioController.setMusicEnabled(musicEnabled) }
             },
             onEffectsToggle = {
                 effectsEnabled = !effectsEnabled
-                audioController.setEffectsEnabled(effectsEnabled)
+                optionalOperation("audioController.setEffectsEnabled") { audioController.setEffectsEnabled(effectsEnabled) }
             }
         )
     }
@@ -552,6 +686,7 @@ fun StartScreen(
     mission: DailyMission,
     streak: Int,
     onStartGame: () -> Unit,
+    onOpenAvatar: () -> Unit = {},
     telemetryEnabled: Boolean = true,
     onTelemetryToggle: () -> Unit = {},
     checkInState: CheckInState? = null,
@@ -569,19 +704,21 @@ fun StartScreen(
     musicEnabled: Boolean = true,
     effectsEnabled: Boolean = true,
     onMusicToggle: () -> Unit = {},
-    onEffectsToggle: () -> Unit = {}
+    onEffectsToggle: () -> Unit = {},
+    coreView: CoreView = CoreView(CoreStatus.VISITOR),
+    onCoreRefresh: () -> Unit = {}
 ) {
     val primaryColor = Color(0xFF2563EB)
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val bannerHeight = if (showBanner) bannerHeightDp(context, configuration.screenWidthDp) else 0
+
+    val bannerHeight = if (showBanner) bannerHeightDp(context, with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1)) else 0
     // A conta fica no canto superior direito, sem ocupar o centro do menu.
     var accountMenuOpen by remember { mutableStateOf(false) }
     var statsInfoOpen by remember { mutableStateOf(false) }
     var referralOpen by remember { mutableStateOf(false) }
     var signOutConfirmOpen by remember { mutableStateOf(false) }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
-    val accountMenuWidth = (configuration.screenWidthDp - 32).coerceIn(220, 320).dp
+    val accountMenuWidth = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1) - 32).coerceIn(220, 320).dp
     BackHandler(enabled = accountMenuOpen) {
         if (statsInfoOpen) statsInfoOpen = false else accountMenuOpen = false
     }
@@ -674,7 +811,12 @@ fun StartScreen(
             DailyMissionCard(mission = mission, streak = streak)
             if (lumisState != null) {
                 Spacer(Modifier.height(14.dp))
-                LumisWalletCard(lumisState)
+                LumisWalletCard(lumisState, accountScoped = referralUid != null)
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onOpenAvatar,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("MEU AVATAR", color = Color.White, fontWeight = FontWeight.Bold) }
             }
             if (checkInState != null) {
                 Spacer(Modifier.height(14.dp))
@@ -784,7 +926,7 @@ fun StartScreen(
                 Spacer(Modifier.height(10.dp))
                 Column(
                     modifier = Modifier.width(accountMenuWidth)
-                        .heightIn(max = (configuration.screenHeightDp - 120).coerceAtLeast(190).dp)
+                        .heightIn(max = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }.coerceAtLeast(1) - 120).coerceAtLeast(190).dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Color(0xF7111D34))
                         .verticalScroll(rememberScrollState())
@@ -795,6 +937,12 @@ fun StartScreen(
                         .padding(12.dp),
                     horizontalAlignment = Alignment.Start
                 ) {
+                    Text("MINHA CONTA", color = Color(0xFF75E9FF), fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(accountLabel, color = Color.White, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                    CoreProfileCard(coreView, onCoreRefresh)
+                    Spacer(Modifier.height(8.dp))
                     if (referralUid != null) {
                         ProfileMenuAction(
                             "Indicar amigo",
@@ -902,41 +1050,11 @@ fun StartScreen(
         }
 
         if (signOutConfirmOpen) {
-            AlertDialog(
-                onDismissRequest = { signOutConfirmOpen = false },
-                title = { Text("Sair da conta?") },
-                text = {
-                    Text(
-                        if (guestAccount) {
-                            "Você está usando uma conta visitante. Sem vínculo com Google, " +
-                                "poderá não conseguir recuperar esse perfil e seu convite depois. " +
-                                "Seu progresso local não será apagado."
-                        } else {
-                            "Você poderá entrar novamente com Google. " +
-                                "O progresso armazenado no aparelho não será apagado."
-                        }
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        signOutConfirmOpen = false
-                        onAccountSignOut()
-                    }) { Text("Sair", color = Color(0xFFFFC48D)) }
-                },
-                dismissButton = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        TextButton(onClick = {
-                            signOutConfirmOpen = false
-                            deleteAccountDialogOpen = true
-                        }) { Text("Excluir conta", color = Color(0xFFFFBDBD)) }
-                        TextButton(onClick = { signOutConfirmOpen = false }) {
-                            Text("Cancelar", color = Color(0xFF68E6FF))
-                        }
-                    }
-                },
-                containerColor = Color(0xFF12203A),
-                titleContentColor = Color.White,
-                textContentColor = Color.White.copy(alpha = 0.82f)
+            com.diegoluan.stackfactory.auth.AccountSignOutDialog(
+                guest = guestAccount,
+                onConfirm = { signOutConfirmOpen = false; onAccountSignOut() },
+                onDismiss = { signOutConfirmOpen = false },
+                onDelete = { signOutConfirmOpen = false; deleteAccountDialogOpen = true }
             )
         }
 

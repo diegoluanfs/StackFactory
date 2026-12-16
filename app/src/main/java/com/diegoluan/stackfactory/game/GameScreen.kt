@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -36,19 +36,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -64,134 +66,6 @@ import kotlin.math.min
 import com.diegoluan.stackfactory.game.skills.SkillCard
 import com.diegoluan.stackfactory.game.skills.SkillDeck
 import com.diegoluan.stackfactory.game.skills.SkillType
-
-// A paleta segue o ícone do StackFactory (de baixo para cima).
-// Apenas o desenho dos blocos utiliza estas cores; nenhuma regra do jogo depende delas.
-private val neonTowerColors = listOf(
-    Color(0xFF22F5A1), // Verde neon
-    Color(0xFF1DDCFF), // Ciano / azul
-    Color(0xFFFFC12B), // Dourado / laranja
-    Color(0xFFFF44D4)  // Magenta
-)
-
-/**
- * Renderizador de blocos com aparência de vidro/neon, sem alterar a hitbox.
- * Usa a mesma posição e largura calculadas pela mecânica já existente.
- * O brilho, os relevos e o topo pseudo-3D são desenhados DENTRO do retângulo.
- */
-private fun DrawScope.drawNeonStackBlock(
-    x: Float,
-    y: Float,
-    width: Float,
-    height: Float,
-    accent: Color,
-    isMoving: Boolean
-) {
-    if (width <= 0f || height <= 0f) return
-
-    val topLeft = Offset(x, y)
-    val bounds = Size(width, height)
-
-    // Blocos extremamente finos não devem perder visibilidade por causa do chanfro.
-    if (width < 4.dp.toPx()) {
-        drawRect(color = accent, topLeft = topLeft, size = bounds)
-        return
-    }
-
-    val radius = minOf(10.dp.toPx(), width * 0.18f, height * 0.22f)
-    val corner = CornerRadius(radius, radius)
-    val stroke = minOf(2.5.dp.toPx(), width * 0.13f, height * 0.12f)
-    val glow = minOf(5.dp.toPx(), width * 0.18f, height * 0.18f)
-    val bevel = minOf(9.dp.toPx(), width * 0.10f, height * 0.16f)
-    val topFaceHeight = minOf(height * 0.30f, 14.dp.toPx())
-
-    // Camada principal: corpo escuro com reflexo da cor neon.
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            colors = listOf(
-                accent.copy(alpha = if (isMoving) 0.94f else 0.84f),
-                Color(0xFF12243D),
-                accent.copy(alpha = 0.62f)
-            ),
-            start = Offset(x, y),
-            end = Offset(x + width, y + height)
-        ),
-        topLeft = topLeft,
-        size = bounds,
-        cornerRadius = corner
-    )
-
-    // Volume e profundidade: área frontal inferior com leve sombra.
-    val frontTop = y + topFaceHeight
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF071022).copy(alpha = 0.10f), Color(0xFF071022).copy(alpha = 0.52f)),
-            startY = frontTop,
-            endY = y + height
-        ),
-        topLeft = Offset(x + bevel, frontTop),
-        size = Size((width - 2f * bevel).coerceAtLeast(0f), (height - topFaceHeight - bevel).coerceAtLeast(0f))
-    )
-
-    // Faceta superior semelhante aos quatro blocos da arte do aplicativo.
-    val topFacet = Path().apply {
-        moveTo(x + bevel, y + bevel)
-        lineTo(x + width - bevel, y + bevel)
-        lineTo(x + width - bevel * 0.7f, y + topFaceHeight)
-        lineTo(x + bevel * 0.7f, y + topFaceHeight)
-        close()
-    }
-    drawPath(
-        path = topFacet,
-        brush = Brush.verticalGradient(
-            colors = listOf(accent.copy(alpha = 0.76f), accent.copy(alpha = 0.16f)),
-            startY = y,
-            endY = y + topFaceHeight
-        )
-    )
-
-    // Faceta lateral que dá leitura de bloco tridimensional.
-    if (width > 18.dp.toPx()) {
-        val sideWidth = minOf(10.dp.toPx(), width * 0.15f)
-        val sideFace = Path().apply {
-            moveTo(x + width - sideWidth, y + topFaceHeight)
-            lineTo(x + width - bevel * 0.5f, y + bevel)
-            lineTo(x + width - bevel * 0.5f, y + height - bevel)
-            lineTo(x + width - sideWidth, y + height - bevel)
-            close()
-        }
-        drawPath(sideFace, color = Color(0xFF061125).copy(alpha = 0.33f))
-    }
-
-    // Mantém o contorno inteiro DENTRO da hitbox: nas bordas do Canvas,
-    // nenhum lado perde metade do neon por recorte visual.
-    val glowCornerRadius = (radius - glow / 2f).coerceAtLeast(0f)
-    val strokeCornerRadius = (radius - stroke / 2f).coerceAtLeast(0f)
-    drawRoundRect(
-        color = accent.copy(alpha = if (isMoving) 0.32f else 0.21f),
-        topLeft = Offset(x + glow / 2f, y + glow / 2f),
-        size = Size((width - glow).coerceAtLeast(0f), (height - glow).coerceAtLeast(0f)),
-        cornerRadius = CornerRadius(glowCornerRadius, glowCornerRadius),
-        style = Stroke(width = glow)
-    )
-    drawRoundRect(
-        color = accent.copy(alpha = if (isMoving) 1f else 0.93f),
-        topLeft = Offset(x + stroke / 2f, y + stroke / 2f),
-        size = Size((width - stroke).coerceAtLeast(0f), (height - stroke).coerceAtLeast(0f)),
-        cornerRadius = CornerRadius(strokeCornerRadius, strokeCornerRadius),
-        style = Stroke(width = stroke)
-    )
-
-    // Friso luminoso no topo e detalhe de luz no canto, sem ampliar a geometria.
-    if (width > 22.dp.toPx()) {
-        drawLine(
-            color = Color.White.copy(alpha = if (isMoving) 0.90f else 0.64f),
-            start = Offset(x + bevel * 1.6f, y + bevel),
-            end = Offset(x + width - bevel * 1.6f, y + bevel),
-            strokeWidth = minOf(1.4.dp.toPx(), stroke)
-        )
-    }
-}
 
 /**
  * Cenários progressivos — apenas visuais.
@@ -249,11 +123,7 @@ private fun backdropPalette(stage: BackdropStage): BackdropPalette = when (stage
     )
 }
 
-private data class TowerBlock(
-    val x: Float,
-    val width: Float
-)
-
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun GameScreen(
     onMissionUpdated: () -> Unit = {},
@@ -268,8 +138,20 @@ fun GameScreen(
 ) {
 
     val context = LocalContext.current
-    val missionManager = remember(context) { DailyMissionManager(context) }
     val density = LocalDensity.current
+    val sapeMode = remember(context) { SapeMode.read(context) }
+    // Dedicated board is the normal production path. Debug reference keeps exact 9.4.2 rendering.
+    val boardExchange = remember { RenderExchange() }
+    var dedicatedFailed by remember { mutableStateOf(false) }
+    val dedicated = (sapeMode == SapeMode.PRODUCTION || sapeMode == SapeMode.REFERENCE95) && !dedicatedFailed
+    val missionManager = remember(context, sapeMode) {
+        DailyMissionManager(context, skipRedundantWrites = sapeMode.synchronized)
+    }
+    val foreground = if (sapeMode.monitorsFrames) rememberSapeForeground(context) else true
+    var movementEpoch by remember { mutableIntStateOf(0) }
+    var sapeQuality by remember(context, sapeMode) {
+        mutableStateOf(if (sapeMode.productionGraphics) initialPerformanceQuality(context) else SapeQuality.FULL)
+    }
     // A largura real do Canvas é a referência única para as bordas e colisões.
     // O cálculo por padding serve apenas até a primeira medição do layout.
     var measuredCanvasWidthPx by remember { mutableFloatStateOf(0f) }
@@ -329,30 +211,6 @@ fun GameScreen(
     // A cada ponto, aumenta 0,06 dp/frame até o máximo de 5,8 dp/frame.
     val movementSpeedDp = (2.2f + score.coerceAtMost(60) * 0.06f).dp
 
-    // A troca de cenário só reage à pontuação. Não modifica movimento ou hitbox.
-    val backdropStage = BackdropStage.fromScore(score)
-    val backdrop = backdropPalette(backdropStage)
-    val backdropTop by animateColorAsState(
-        targetValue = backdrop.top,
-        animationSpec = tween(durationMillis = 1100),
-        label = "stackfactory-backdrop-top"
-    )
-    val backdropMiddle by animateColorAsState(
-        targetValue = backdrop.middle,
-        animationSpec = tween(durationMillis = 1100),
-        label = "stackfactory-backdrop-middle"
-    )
-    val backdropBottom by animateColorAsState(
-        targetValue = backdrop.bottom,
-        animationSpec = tween(durationMillis = 1100),
-        label = "stackfactory-backdrop-bottom"
-    )
-    val backdropGlow by animateColorAsState(
-        targetValue = backdrop.glow,
-        animationSpec = tween(durationMillis = 1100),
-        label = "stackfactory-backdrop-glow"
-    )
-
     var gameOver by remember {
         mutableStateOf(false)
     }
@@ -378,6 +236,10 @@ fun GameScreen(
     var pickingSkill by remember { mutableStateOf(false) }
     var cardChoices by remember { mutableStateOf<List<SkillCard>>(emptyList()) }
     val xpGoal = 80 + (level - 1) * 35
+    // Window FrameMetrics no longer measures the moving surface. Retain only on Compose reference/fallback.
+    if (!dedicated) SapeMonitor(context, sapeMode, !gameOver && !isPaused && !pickingSkill && !exitPending && foreground) {
+        sapeQuality = it
+    }
 
     /*
      * =========================================================
@@ -467,6 +329,34 @@ fun GameScreen(
     val textSecondary =
         Color(0xFF64748B)
 
+    fun fallbackRenderer() {
+        if (!dedicated) return
+        boardExchange.lastPosition(movementEpoch)?.let { pose ->
+            movingBlockX = pose.x; movingDirection = pose.direction
+        }
+        movementEpoch++
+        dedicatedFailed = true
+        android.util.Log.w("SF_ENGINE", "FALLBACK Compose renderer")
+    }
+
+    // Watchdog is suspended outside gameplay. An unavailable surface cannot trap the player.
+    LaunchedEffect(dedicated, foreground, gameOver, isPaused, pickingSkill, exitPending) {
+        if (dedicated && foreground && !gameOver && !isPaused && !pickingSkill && !exitPending) {
+            var missingSince = System.nanoTime()
+            var seenEpoch = movementEpoch
+            while (isActive) {
+                delay(500)
+                val now = System.nanoTime()
+                if (seenEpoch != movementEpoch || boardExchange.lastPosition(movementEpoch) != null) {
+                    missingSince = now; seenEpoch = movementEpoch
+                }
+                if (boardExchange.stalled(now, 4_000_000_000L) || now - missingSince > 4_000_000_000L) {
+                    fallbackRenderer(); break
+                }
+            }
+        }
+    }
+
     /*
      * =========================================================
      * REINICIAR JOGO
@@ -477,6 +367,7 @@ fun GameScreen(
         gameWidthPx: Float
     ) {
 
+        if (sapeMode.synchronized) movementEpoch++
         score = 0
         lives = 3
         shield = 0
@@ -536,7 +427,7 @@ fun GameScreen(
      */
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
     ) {
 
         /*
@@ -601,50 +492,17 @@ fun GameScreen(
          * =====================================================
          */
 
-        Image(
-            painter = painterResource(
-                id = R.drawable.stack_factory_background
-            ),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        /*
-         * CENÁRIOS POR PONTUAÇÃO
-         * Padrão (0–39), Bronze (40–74), Prata (75–99), Ouro (100+).
-         *
-         * As duas camadas são desenhadas ATRÁS do HUD e do Canvas.
-         * A imagem de fundo original permanece a mesma; o gradiente muda
-         * apenas a ambientação, com transição de 1,1 segundo.
-         */
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(backdropTop, backdropMiddle, backdropBottom)
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(backdropGlow, Color.Transparent),
-                        center = Offset(totalWidthPx * 0.5f, 0f),
-                        radius = totalWidthPx.coerceAtLeast(1f)
-                    )
-                )
-        )
-
-        // Contraste mínimo do cenário para os textos e os blocos neon.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.10f))
-        )
+        if (dedicated) {
+            // Opaque, static scene. No full-window artwork or blended/animated overlay.
+            val color = when (BackdropStage.fromScore(score)) {
+                BackdropStage.DEFAULT -> Color(0xFF0D192B)
+                BackdropStage.BRONZE -> Color(0xFF35251D)
+                BackdropStage.SILVER -> Color(0xFF253548)
+                BackdropStage.GOLD -> Color(0xFF392F1D)
+            }
+            Box(Modifier.fillMaxSize().background(color))
+        } else GameBackdrop(stage = BackdropStage.fromScore(score), totalWidthPx = totalWidthPx,
+            adaptive = sapeMode.productionGraphics, quality = sapeQuality)
 
         /*
          * =====================================================
@@ -659,8 +517,14 @@ fun GameScreen(
             slowBlocks,
             score,
             gameWidthPx,
-            movingBlockWidth
+            movingBlockWidth,
+            movementEpoch,
+            dedicated,
+            if (sapeMode.synchronized) foreground else true,
+            if (sapeMode.synchronized) density.density else 0f
         ) {
+            // Dedicated engine owns both timing and rendering; no per-frame Compose writes.
+            if (dedicated) return@LaunchedEffect
 
             /*
              * Limite máximo do lado esquerdo
@@ -690,52 +554,49 @@ fun GameScreen(
                     maxX
                 )
 
-            /*
-             * Loop do movimento.
-             */
-            while (
-                !gameOver &&
-                !isPaused &&
-                !pickingSkill
-            ) {
-
-                delay(16)
-
-                movingBlockX +=
-                    with(density) {
-                        movementSpeedDp.toPx()
-                    } *
-                            (if (slowBlocks > 0) 0.60f else 1f) *
-                            movingDirection
-
-                /*
-                 * =================================================
-                 * BORDA ESQUERDA
-                 * =================================================
-                 */
-
-                if (
-                    movingBlockX <= 0f
-                ) {
-
-                    movingBlockX = 0f
-
-                    movingDirection = 1f
+            val speedPx = with(density) { movementSpeedDp.toPx() }
+            if (sapeMode.synchronized) {
+                // One logical position shared by rendering and hit detection.
+                // No speculative interpolation or unbounded catch-up after a stall.
+                if (!foreground) return@LaunchedEffect
+                val clock = SapeFixedClock()
+                val presentation = PresentationPacer()
+                val epoch = movementEpoch
+                try {
+                    while (isActive && !gameOver && !isPaused && !pickingSkill && !exitPending) {
+                        val now = withFrameNanos { it }
+                        if (gameOver || isPaused || pickingSkill || exitPending || movementEpoch != epoch) break
+                        // Only visual presentation is rate-limited under pressure. The
+                        // fixed clock sees the elapsed time between accepted frames, so
+                        // movement and hit testing still share the exact same position.
+                        // Historical reference modes keep their original cadence.
+                        if (sapeMode.productionGraphics &&
+                            !presentation.shouldPresent(now, sapeQuality == SapeQuality.ESSENTIAL)) continue
+                        val ticks = clock.advance(now)
+                        if (ticks > 0) sapeTrace(sapeMode, "SAPE.physics") {
+                            var x = movingBlockX
+                            var direction = movingDirection
+                            val step = speedPx * (if (slowBlocks > 0) 0.60f else 1f)
+                            repeat(ticks) {
+                                x = advanceMovingBlockX(x, step, direction, maxX)
+                                direction = movingBlockDirectionAt(x, maxX, direction)
+                            }
+                            movingBlockX = x
+                            movingDirection = direction
+                        }
+                    }
+                } finally {
+                    sapeClockReport(sapeMode, clock)
                 }
-
-                /*
-                 * =================================================
-                 * BORDA DIREITA
-                 * =================================================
-                 */
-
-                if (
-                    movingBlockX >= maxX
-                ) {
-
-                    movingBlockX = maxX
-
-                    movingDirection = -1f
+            } else {
+                // Reference timing retained; recheck state after delay to avoid a late tick.
+                while (GameInteractionPolicy.canPlay(gameOver, isPaused, pickingSkill, exitPending)) {
+                    delay(16)
+                    if (!GameInteractionPolicy.canPlay(gameOver, isPaused, pickingSkill, exitPending)) break
+                    val step = speedPx * (if (slowBlocks > 0) 0.60f else 1f)
+                    val nextX = advanceMovingBlockX(movingBlockX, step, movingDirection, maxX)
+                    movingBlockX = nextX
+                    movingDirection = movingBlockDirectionAt(nextX, maxX, movingDirection)
                 }
             }
         }
@@ -750,9 +611,11 @@ fun GameScreen(
         // volta ao menu ou reinicia antes de perder). Mantem metas e telemetria.
         fun completeGameOnce() {
             gameSessionCompletion.completeOnce {
-                missionManager.onGameFinished()
-                onMissionUpdated()
-                onGameFinished(score)
+                sapeTrace(sapeMode, "SAPE.finishPersistence") {
+                    missionManager.onGameFinished()
+                    onMissionUpdated()
+                    onGameFinished(score)
+                }
             }
         }
 
@@ -773,7 +636,7 @@ fun GameScreen(
         // Voltar do Android abre a pausa; o usuario decide se sai.
         BackHandler(enabled = !exitPending) {
             if (gameOver) leaveFinishedGame(onBackToMenu)
-            else isPaused = true
+            else if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) isPaused = true
         }
 
         fun placeBlock() {
@@ -782,19 +645,19 @@ fun GameScreen(
              * Se acabou o jogo,
              * tocar reinicia.
              */
-            if (gameOver) return
-
-            /*
-             * Se estiver pausado,
-             * não faz nada.
-             */
-            if (isPaused || pickingSkill) {
-                return
-            }
+            if (!GameInteractionPolicy.canPlay(gameOver, isPaused, pickingSkill, exitPending)) return
+            if (sapeMode.productionGraphics && !foreground) return
 
             /*
              * Último bloco da torre.
              */
+            // Consume only a submitted position for this exact surface/scene generation.
+            // During a surface resize or before the first post, ignore the input instead of losing a life.
+            if (dedicated) {
+                val pose = boardExchange.consume(movementEpoch, movingBlockWidth, gameWidthPx) ?: return
+                movingBlockX = pose.x; movingDirection = pose.direction
+            }
+            if (sapeMode.synchronized) movementEpoch++
             val previousBlock =
                 towerBlocks.last()
 
@@ -940,10 +803,10 @@ fun GameScreen(
 
             score++
             // Observadores de ranking e check-in; não alteram a pontuação.
-            onScoreChanged(score)
+            sapeTrace(sapeMode, "SAPE.scoreObserver") { onScoreChanged(score) }
             // Apenas feedback sonoro após o encaixe válido.
             // Não altera física, colisão, velocidade, pontuação ou câmera.
-            onBlockPlaced()
+            sapeTrace(sapeMode, "SAPE.blockObserver") { onBlockPlaced() }
             if (slowBlocks > 0) slowBlocks--
             // Encaixe próximo da largura anterior recebe bônus de precisão.
             val earnedXp = 10 + xpBonus +
@@ -955,9 +818,11 @@ fun GameScreen(
                 cardChoices = SkillDeck.draw(3)
                 pickingSkill = true
             }
-            missionManager.onBlockPlaced()
-            missionManager.onScoreChanged(score)
-            onMissionUpdated()
+            sapeTrace(sapeMode, "SAPE.missionPersistence") {
+                missionManager.onBlockPlaced()
+                missionManager.onScoreChanged(score)
+                onMissionUpdated()
+            }
 
             /*
              * =================================================
@@ -1045,6 +910,7 @@ fun GameScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(
                     top = 16.dp,
                     start = 16.dp,
@@ -1150,12 +1016,14 @@ fun GameScreen(
                                     alpha = 0.16f
                                 )
                             )
-                            .clickable {
-
-                                if (!gameOver) {
-
-                                    isPaused =
-                                        !isPaused
+                            .testTag(if (isPaused) GameUiTags.HUD_RESUME else GameUiTags.PAUSE)
+                            .semantics { contentDescription = if (isPaused) "Retomar partida" else "Pausar partida" }
+                            .clickable(
+                                enabled = GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending),
+                                role = Role.Button
+                            ) {
+                                if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) {
+                                    isPaused = !isPaused
                                 }
                             },
                         contentAlignment =
@@ -1194,9 +1062,10 @@ fun GameScreen(
                                     alpha = 0.16f
                                 )
                             )
-                            .clickable {
+                            .testTag(GameUiTags.RESTART)
+                            .clickable(enabled = !exitPending && !pickingSkill, role = Role.Button) {
 
-                                if (!exitPending) {
+                                if (!exitPending && !pickingSkill) {
                                     if (gameOver) {
                                         leaveFinishedGame { restartGame(gameWidthPx) }
                                     } else {
@@ -1252,15 +1121,9 @@ fun GameScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(
-                        RoundedCornerShape(
-                            24.dp
-                        )
-                    )
+                    .then(if (dedicated) Modifier else Modifier.clip(RoundedCornerShape(24.dp)))
                     .background(
-                        Color.White.copy(
-                            alpha = 0.08f
-                        )
+                        if (sapeMode.productionGraphics) Color(0xFF142238) else Color.White.copy(alpha = 0.08f)
                     )
                     .border(
                         width = 1.dp,
@@ -1273,9 +1136,15 @@ fun GameScreen(
                                 24.dp
                             )
                     )
-                    .clickable {
-                        placeBlock()
-                    }
+                    .testTag(GameUiTags.BOARD)
+                    .then(if (sapeMode.productionGraphics) {
+                        // Placement itself is immediate feedback; avoid a full-board animated ripple.
+                        Modifier.clickable(interactionSource = null, indication = null) {
+                            sapeTrace(sapeMode, "SAPE.placeBlock") { placeBlock() }
+                        }
+                    } else Modifier.clickable {
+                        sapeTrace(sapeMode, "SAPE.placeBlock") { placeBlock() }
+                    })
             ) {
 
                 /*
@@ -1284,87 +1153,38 @@ fun GameScreen(
                  * =================================================
                  */
 
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { canvasSize ->
-                            // Mesma largura usada para mover, posicionar e colidir.
-                            val actualWidth = canvasSize.width.toFloat()
-                            if (actualWidth > 0f && actualWidth != measuredCanvasWidthPx) {
-                                measuredCanvasWidthPx = actualWidth
-                            }
+                if (dedicated) DedicatedBoard(
+                    exchange = boardExchange, epoch = movementEpoch, tower = towerBlocks,
+                    camera = cameraOffset, blockHeight = blockHeightPx, movingWidth = movingBlockWidth,
+                    movingX = { movingBlockX }, movingDirection = { movingDirection },
+                    step = with(density) { movementSpeedDp.toPx() } * (if (slowBlocks > 0) 0.60f else 1f), preferredY = with(density) { preferredMovingBlockYDp.toPx() },
+                    towerGap = with(density) { movingBlockTowerGapDp.toPx() },
+                    topMargin = with(density) { movingBlockTopMarginDp.toPx() }, density = density.density,
+                    active = foreground && !gameOver && !isPaused && !pickingSkill && !exitPending,
+                    onWidthChanged = { if (it > 0f && it != measuredCanvasWidthPx) measuredCanvasWidthPx = it },
+                    onFailure = { fallbackRenderer() }, modifier = Modifier.fillMaxSize(),
+                    reference95 = sapeMode == SapeMode.REFERENCE95
+                ) else StackBlockLayers(
+                    towerBlocks = towerBlocks,
+                    cameraOffset = cameraOffset,
+                    blockHeightPx = blockHeightPx,
+                    movingBlockWidth = movingBlockWidth,
+                    movingBlockX = { movingBlockX },
+                    preferredMovingBlockY = preferredMovingBlockYDp,
+                    movingBlockTowerGap = movingBlockTowerGapDp,
+                    movingBlockTopMargin = movingBlockTopMarginDp,
+                    cached = sapeMode.synchronized,
+                    compact = sapeMode.productionGraphics,
+                    // No invalidation of block resources when the governor changes scenery.
+                    quality = if (sapeMode.productionGraphics) SapeQuality.FULL else sapeQuality,
+                    stableStyle = sapeMode.productionGraphics,
+                    onWidthChanged = { actualWidth ->
+                        // Mesma largura usada para mover, posicionar e colidir.
+                        if (actualWidth > 0f && actualWidth != measuredCanvasWidthPx) {
+                            measuredCanvasWidthPx = actualWidth
                         }
-                ) {
-
-                    val centerX =
-                        size.width / 2f
-
-                    /*
-                     * =================================================
-                     * TORRE
-                     * =================================================
-                     */
-
-                    towerBlocks.forEachIndexed {
-                            index,
-                            block
-                        ->
-
-                        val y =
-                            size.height -
-                                    blockHeightPx -
-                                    (
-                                            index *
-                                                    blockHeightPx
-                                            ) +
-                                    cameraOffset
-
-                        // Evita renderizar blocos fora do viewport; a torre,
-                        // a hitbox, o score e a camera permanecem intactos.
-                        if (y + blockHeightPx < 0f || y > size.height) {
-                            return@forEachIndexed
-                        }
-
-                        val x =
-                            centerX +
-                                    block.x
-
-                        drawNeonStackBlock(
-                            x = x - block.width / 2f,
-                            y = y,
-                            width = block.width,
-                            height = blockHeightPx,
-                            accent = neonTowerColors[index % neonTowerColors.size],
-                            isMoving = false
-                        )
                     }
-
-                    /*
-                     * =================================================
-                     * BLOCO MÓVEL
-                     * =================================================
-                     *
-                     * A altura da barra é apenas visual: a lógica de
-                     * posicionamento horizontal e colisão permanece igual.
-                     * No espaço disponível, evita que a barra seja desenhada
-                     * sobre o último bloco da torre em telas menores.
-                     */
-                    val towerTopY = size.height -
-                        towerBlocks.size * blockHeightPx + cameraOffset
-                    val movingBlockY = min(
-                        preferredMovingBlockYDp.toPx(),
-                        towerTopY - blockHeightPx - movingBlockTowerGapDp.toPx()
-                    ).coerceAtLeast(movingBlockTopMarginDp.toPx())
-
-                    drawNeonStackBlock(
-                        x = movingBlockX,
-                        y = movingBlockY,
-                        width = movingBlockWidth,
-                        height = blockHeightPx,
-                        accent = neonTowerColors[towerBlocks.size % neonTowerColors.size],
-                        isMoving = true
-                    )
-                }
+                )
 
                 /*
                  * =================================================
@@ -1374,7 +1194,7 @@ fun GameScreen(
 
                 if (
                     isPaused &&
-                    !gameOver
+                    !gameOver && !pickingSkill
                 ) {
 
                     Box(
@@ -1398,6 +1218,7 @@ fun GameScreen(
                             Text(
                                 text =
                                     "JOGO PAUSADO",
+                                modifier = Modifier.testTag(GameUiTags.PAUSED_TITLE),
                                 color =
                                     Color.White,
                                 fontSize = 26.sp,
@@ -1421,13 +1242,15 @@ fun GameScreen(
                             Spacer(Modifier.height(22.dp))
                             Button(
                                 enabled = !exitPending,
-                                onClick = { isPaused = false }
+                                modifier = Modifier.testTag(GameUiTags.RESUME),
+                                onClick = { if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) isPaused = false }
                             ) {
                                 Text("CONTINUAR", fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(
                                 enabled = !exitPending,
+                                modifier = Modifier.testTag(GameUiTags.PAUSE_MENU),
                                 onClick = { leaveActiveGame() },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.70f))
                             ) {
@@ -1650,7 +1473,7 @@ fun GameScreen(
         }
         if (pickingSkill && !gameOver) {
             Box(
-                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)),
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).safeDrawingPadding(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -1679,4 +1502,105 @@ fun GameScreen(
             }
         }
     }
+}
+
+/** Isola as transições do cenário do restante da interface, sem alterar as camadas. */
+@Composable
+private fun GameBackdrop(stage: BackdropStage, totalWidthPx: Float, adaptive: Boolean, quality: SapeQuality) {
+    if (adaptive) {
+        // One opaque static gradient on economical/balanced devices. No transitions,
+        // full-screen alpha stacks or bitmap sampling during play. High-quality mode
+        // retains the original artwork with a single static tint.
+        if (quality != SapeQuality.FULL) {
+            val finish = remember(stage) {
+                val colors = when (stage) {
+                    BackdropStage.DEFAULT -> listOf(Color(0xFF192F4D), Color(0xFF0C1425))
+                    BackdropStage.BRONZE -> listOf(Color(0xFF493121), Color(0xFF201813))
+                    BackdropStage.SILVER -> listOf(Color(0xFF34495C), Color(0xFF152331))
+                    BackdropStage.GOLD -> listOf(Color(0xFF524022), Color(0xFF231C10))
+                }
+                Brush.verticalGradient(colors)
+            }
+            Box(Modifier.fillMaxSize().background(finish))
+        } else {
+            Image(painterResource(R.drawable.stack_factory_background), contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val tint = if (stage == BackdropStage.DEFAULT) Color.Black.copy(alpha = .10f)
+                else backdropPalette(stage).middle
+            Box(Modifier.fillMaxSize().background(tint))
+        }
+        return
+    }
+    // A troca de cenário só reage à pontuação. Não modifica movimento ou hitbox.
+    val backdrop = remember(stage) { backdropPalette(stage) }
+    val backdropTop by animateColorAsState(
+        targetValue = backdrop.top,
+        animationSpec = tween(durationMillis = 1100),
+        label = "stackfactory-backdrop-top"
+    )
+    val backdropMiddle by animateColorAsState(
+        targetValue = backdrop.middle,
+        animationSpec = tween(durationMillis = 1100),
+        label = "stackfactory-backdrop-middle"
+    )
+    val backdropBottom by animateColorAsState(
+        targetValue = backdrop.bottom,
+        animationSpec = tween(durationMillis = 1100),
+        label = "stackfactory-backdrop-bottom"
+    )
+    val backdropGlow by animateColorAsState(
+        targetValue = backdrop.glow,
+        animationSpec = tween(durationMillis = 1100),
+        label = "stackfactory-backdrop-glow"
+    )
+
+    Image(
+        painter = painterResource(
+            id = R.drawable.stack_factory_background
+        ),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+    )
+
+    /*
+     * CENÁRIOS POR PONTUAÇÃO
+     * Padrão (0–39), Bronze (40–74), Prata (75–99), Ouro (100+).
+     *
+     * As duas camadas são desenhadas ATRÁS do HUD e do Canvas.
+     * A imagem de fundo original permanece a mesma; o gradiente muda
+     * apenas a ambientação, com transição de 1,1 segundo.
+     */
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                remember(backdropTop, backdropMiddle, backdropBottom) {
+                    Brush.verticalGradient(
+                        colors = listOf(backdropTop, backdropMiddle, backdropBottom)
+                    )
+                }
+            )
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                remember(backdropGlow, totalWidthPx) {
+                    Brush.radialGradient(
+                        colors = listOf(backdropGlow, Color.Transparent),
+                        center = Offset(totalWidthPx * 0.5f, 0f),
+                        radius = totalWidthPx.coerceAtLeast(1f)
+                    )
+                }
+            )
+    )
+
+    // Contraste mínimo do cenário para os textos e os blocos neon.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.10f))
+    )
+
 }

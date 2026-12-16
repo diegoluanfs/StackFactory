@@ -1,0 +1,101 @@
+package com.diegoluan.stackfactory.auth
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.diegoluan.stackfactory.lumis.LumisRepository
+import com.diegoluan.stackfactory.checkin.CheckInState
+import com.diegoluan.stackfactory.checkin.MedalTier
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+
+/** Real Firebase SDK against a named, demo-only local Auth emulator; never real OAuth or App Check. */
+@RunWith(AndroidJUnit4::class)
+class AccountFirebaseEmulatorTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private fun <T> wait(task: com.google.android.gms.tasks.Task<T>): T = Tasks.await(task, 25, TimeUnit.SECONDS)
+    private fun mockGoogle(subject: String) = GoogleAuthProvider.getCredential(JSONObject()
+        .put("sub", subject).put("email", "$subject@example.invalid").put("email_verified", true).toString(), null)
+    @Suppress("DEPRECATION")
+    private fun isolated(block: (FirebaseAuth) -> Unit) {
+        val context = inst.targetContext
+        check(InstrumentationRegistry.getArguments().getString("sfLocalAuth") == "demo-only") { "Use the isolated lab runner" }
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        check(cm.allNetworks.none { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }) { "Dedicated offline emulator required" }
+        check(FirebaseAuth.getInstance().currentUser == null) { "Default Firebase account must be signed out" }
+        val app = FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
+            .setProjectId("demo-stackfactory-account").setApplicationId("1:1234567890:android:1234567890abcdef")
+            .setApiKey("fake-api-key").build(), "sf-account-test-${UUID.randomUUID()}")
+        val auth = FirebaseAuth.getInstance(app)
+        try {
+            auth.useEmulator("127.0.0.1", 19099)
+            check(auth.currentUser == null)
+            block(auth)
+            check(FirebaseAuth.getInstance().currentUser == null) { "Default account changed" }
+        } finally { auth.signOut(); app.delete() }
+    }
+    @Test fun googleRegistrationLoginLogoutAndDistinctAccount() = isolated { auth ->
+        val name = "sf_auth_wallet_${UUID.randomUUID()}.db"
+        val context = inst.targetContext
+        val day = "2026-12-07"
+        try {
+            LumisRepository(context, name).use { wallet ->
+                val before = wallet.awardForProgress(CheckInState(100, MedalTier.GOLD, 1, 1,
+                    List(7) { MedalTier.NONE }, 0, 0, 0, day))
+                assertEquals(30L, before.balanceUnits)
+                val first = "sf-${UUID.randomUUID()}"
+                val a = wait(StackAuthSession.authenticate(auth, mockGoogle(first)))
+                assertEquals(true, a.additionalUserInfo?.isNewUser)
+                val uid = requireNotNull(a.user).uid
+                assertFalse(requireNotNull(auth.currentUser).isAnonymous)
+                StackAuthSession.logout(auth); assertNull(auth.currentUser)
+                val again = wait(StackAuthSession.authenticate(auth, mockGoogle(first)))
+                assertEquals(false, again.additionalUserInfo?.isNewUser)
+                assertEquals(uid, again.user?.uid)
+                StackAuthSession.logout(auth); assertNull(auth.currentUser)
+                val other = wait(StackAuthSession.authenticate(auth, mockGoogle("sf-${UUID.randomUUID()}")))
+                assertNotEquals(uid, other.user?.uid)
+                // This is deliberately a DEVICE-local wallet: account changes neither transfer nor erase it.
+                assertEquals(before, wallet.snapshot(day))
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+    @Test fun visitorLinkKeepsUidAndReloginRestoresIt() = isolated { auth ->
+        val guest = requireNotNull(wait(StackAuthSession.guest(auth)).user)
+        assertTrue(guest.isAnonymous)
+        val uid = guest.uid
+        val subject = "sf-${UUID.randomUUID()}"
+        val linked = requireNotNull(wait(StackAuthSession.authenticate(auth, mockGoogle(subject))).user)
+        assertEquals(uid, linked.uid); assertFalse(linked.isAnonymous)
+        StackAuthSession.logout(auth); assertNull(auth.currentUser)
+        assertEquals(uid, wait(StackAuthSession.authenticate(auth, mockGoogle(subject))).user?.uid)
+    }
+    @Test fun collisionDoesNotReplaceGuestUntilExplicitDecision() = isolated { auth ->
+        val subject = "sf-${UUID.randomUUID()}"
+        val original = requireNotNull(wait(StackAuthSession.authenticate(auth, mockGoogle(subject))).user).uid
+        StackAuthSession.logout(auth)
+        val guest = requireNotNull(wait(StackAuthSession.guest(auth)).user).uid
+        assertNotEquals(original, guest)
+        try {
+            wait(StackAuthSession.authenticate(auth, mockGoogle(subject)))
+            fail("Linking an already-owned identity must fail")
+        } catch (e: ExecutionException) {
+            assertTrue("Expected Firebase auth rejection", e.cause is com.google.firebase.auth.FirebaseAuthException)
+        }
+        assertEquals(guest, auth.currentUser?.uid); assertEquals(true, auth.currentUser?.isAnonymous)
+        assertEquals(original, wait(StackAuthSession.enterExisting(auth, mockGoogle(subject))).user?.uid)
+        StackAuthSession.logout(auth); assertNull(auth.currentUser)
+    }
+}

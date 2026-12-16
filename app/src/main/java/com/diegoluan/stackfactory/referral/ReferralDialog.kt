@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,10 +67,10 @@ fun ReferralDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
+
     val inviteLink = remember(uid) { ReferralLinks.urlForUid(uid) }
     val inviteCode = remember(uid) { ReferralLinks.codeForUid(uid) }
-    val qrPixels = (configuration.screenWidthDp - 104).coerceIn(160, 240)
+    val qrPixels = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1) - 104).coerceIn(160, 240)
     val qrState by produceState(initialValue = Pair<Bitmap?, Boolean>(null, false), key1 = inviteLink) {
         value = withContext(Dispatchers.Default) {
             Pair(runCatching { encodeQr(inviteLink) }.getOrNull(), true)
@@ -83,7 +82,7 @@ fun ReferralDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = (configuration.screenHeightDp - 64).coerceAtLeast(220).dp)
+                .heightIn(max = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }.coerceAtLeast(1) - 64).coerceAtLeast(220).dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xFF101B33))
                 .border(1.dp, Color(0xFF52DCFF).copy(alpha = 0.4f), RoundedCornerShape(24.dp))

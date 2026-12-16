@@ -14,11 +14,13 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.diegoluan.stackfactory.checkin.FiveDayCheckInRepository
 import com.diegoluan.stackfactory.lumis.LumisRepository
+import com.diegoluan.lumis.LumisIsolation
 import com.diegoluan.stackfactory.daily.DailyMissionManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import java.util.UUID
+import java.io.Closeable
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,10 +28,13 @@ import java.util.concurrent.TimeUnit
  * Os registros remotos são BACKUP NÃO VERIFICADO e não dão direito a Lumis.
  * O banco/contador local continua sendo a origem da jogabilidade.
  */
-class PlayerProgressCloud(private val context: Context) {
+class PlayerProgressCloud(context: Context) : Closeable {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("sf_cloud_progress_v1", Context.MODE_PRIVATE)
     private val db = ProgressOutbox(app)
+
+    @Synchronized
+    override fun close() = db.close()
 
     val deviceId: String get() {
         val existing = prefs.getString("installation_id", null)
@@ -107,6 +112,7 @@ class PlayerProgressCloud(private val context: Context) {
         FirebaseFirestore.getInstance().collection("players").document(uid)
             .collection("device_backups").get(Source.SERVER)
             .addOnCompleteListener { task ->
+                if (FirebaseAuth.getInstance().currentUser?.uid != uid) return@addOnCompleteListener
                 if (!task.isSuccessful) {
                     callback("Sem conexão com o Firestore para consultar o backup.")
                     return@addOnCompleteListener
@@ -127,7 +133,7 @@ class PlayerProgressCloud(private val context: Context) {
             val bestScore = context.getSharedPreferences("stack_factory", Context.MODE_PRIVATE)
                 .getInt("high_score", 0).coerceIn(0, 1000000)
             val checkin = FiveDayCheckInRepository(context).current()
-            val lumis = LumisRepository(context).snapshot(checkin.dayKey)
+            val lumis = LumisRepository(context, LumisIsolation.localWallet(uid)).use { it.snapshot(checkin.dayKey) }
             val daily = DailyMissionManager(context).today()
             return mapOf(
                 "uid" to uid,

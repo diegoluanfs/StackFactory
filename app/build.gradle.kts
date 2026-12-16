@@ -25,9 +25,9 @@ android {
         minSdk = 24
         targetSdk = 37
 
-        // StackFactory v1.5.0 - Lumis Wallet
-        versionCode = 8
-        versionName = "1.8.1"
+        // StackFactory 1.9.0 candidate. Check highest versionCode in Play Console before upload.
+        versionCode = 10
+        versionName = "1.9.0"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
@@ -47,6 +47,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -57,9 +58,17 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+
     implementation("com.google.firebase:firebase-crashlytics")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
+    // Lumis Core: Firebase SDK versions are managed by the existing BoM.
+    implementation("com.google.firebase:firebase-functions")
+    implementation("com.google.firebase:firebase-appcheck")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    // Lumis cosmetics: Billing v8 product details and one-time offers.
+    implementation("com.android.billingclient:billing:8.3.0")
     implementation("com.android.installreferrer:installreferrer:2.2")
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.zxing:core:3.5.4")
@@ -129,6 +138,10 @@ dependencies {
     // =========================================
 
     constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("Security fix for CVE-2026-102554")
+        }
+
         implementation("androidx.fragment:fragment:1.9.1") {
             because(
                 "Atualizar Fragment e corrigir aviso de SDK desatualizado da Google Play"

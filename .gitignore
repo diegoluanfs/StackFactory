@@ -45,3 +45,8 @@ Desktop.ini
 *.tmp
 *.bak
 *.hprof
+/.qualitylab/
+/app/release/
+/lint_intermediate_text_report*
+**/__pycache__/
+*.pyc

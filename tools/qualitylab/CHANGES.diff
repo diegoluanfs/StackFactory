@@ -1,0 +1,334 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -25,9 +25,9 @@
+         minSdk = 24
+         targetSdk = 37
+ 
+-        // StackFactory v1.5.0 - Lumis Wallet
+-        versionCode = 9
+-        versionName = "1.8.2"
++        // StackFactory 1.9.0 candidate. Check highest versionCode in Play Console before upload.
++        versionCode = 10
++        versionName = "1.9.0"
+ 
+         testInstrumentationRunner =
+             "androidx.test.runner.AndroidJUnitRunner"
+--- a/app/src/androidTest/java/com/diegoluan/stackfactory/game/DedicatedSurfaceTest.kt
++++ b/app/src/androidTest/java/com/diegoluan/stackfactory/game/DedicatedSurfaceTest.kt
+@@ -37,7 +37,9 @@
+             return count
+         } finally { screenshot.recycle() }
+     }
+-    @Test fun actualSurfaceMovesPausesAndReceivesPhysicalTap() {
++    @Test fun actualSurfaceMovesPausesAndReceivesPhysicalTap() = verifySurface(true)
++    @Test fun hybridSurfaceMovesPausesAndReceivesPhysicalTap() = verifySurface(false)
++    private fun verifySurface(reference95: Boolean) {
+         val ex=RenderExchange(); val active=mutableStateOf(true); val epoch=mutableStateOf(1)
+         val failed=AtomicBoolean(false); val w=AtomicReference(0f); val consumed=AtomicBoolean(false)
+         rule.setContent {
+@@ -45,7 +47,7 @@
+                 if(ex.consume(epoch.value,80f,w.get())!=null) { consumed.set(true); epoch.value++ }
+             }) {
+                 DedicatedBoard(ex,epoch.value,listOf(TowerBlock(0f,80f)),0f,40f,80f,{0f},{1f},4f,
+-                    120f,20f,10f,1f,active.value,{ w.set(it) },{failed.set(true)},Modifier.fillMaxSize())
++                    120f,20f,10f,1f,active.value,{ w.set(it) },{failed.set(true)},Modifier.fillMaxSize(),reference95=reference95)
+                 if(!active.value) Box(Modifier.fillMaxSize().background(Color.Magenta))
+             }
+         }
+--- a/app/src/main/java/com/diegoluan/stackfactory/game/DedicatedBoard.kt
++++ b/app/src/main/java/com/diegoluan/stackfactory/game/DedicatedBoard.kt
+@@ -12,6 +12,13 @@
+ import android.graphics.RectF
+ import android.graphics.Shader
+ import android.util.Log
++import android.os.Build
++import androidx.compose.runtime.key
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
+ import android.view.SurfaceHolder
+ import android.view.SurfaceView
+ import android.view.View
+@@ -25,7 +32,7 @@
+ /** Software rasterization at bounded resolution, independent SurfaceFlinger layer.
+  * Only two cached bitmap blits are issued per moving frame. No Compose draw invalidation.
+  */
+-internal class BoardRaster(private val width: Int, private val height: Int) : AutoCloseable {
++internal class BoardRaster(private val width: Int, private val height: Int, private val hardware: Boolean = false) : AutoCloseable {
+     private val towerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+     private val dst = RectF()
+@@ -62,7 +69,9 @@
+         if (old != null && old.copy(epoch=scene.epoch,step=scene.step) == scene) { previous=scene; return }
+         val sx = width.toFloat()/scene.width; val sy = height.toFloat()/scene.height
+         // Reuse board storage across score changes, clear it once per changed scene.
+-        val bg = staticBitmap ?: Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { staticBitmap=it }
++        // Hardware draw commands may retain a bitmap reference after submit. Never mutate or
++        // manually recycle a previously submitted bitmap on that path.
++        val bg = (if (hardware) null else staticBitmap) ?: Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { staticBitmap=it }
+         val c = Canvas(bg)
+         c.drawColor(0xFF142238.toInt()); c.save(); c.scale(sx,sy)
+         for (i in visibleTowerIndices(scene.tower.size,scene.height.toFloat(),scene.blockHeight,scene.camera)) {
+@@ -75,7 +84,7 @@
+         if (old == null || old.width != scene.width || old.height != scene.height || old.density != scene.density ||
+             old.movingWidth != scene.movingWidth || old.blockHeight != scene.blockHeight ||
+             old.tower.size%colors.size != scene.tower.size%colors.size) {
+-            sprite?.recycle(); sprite=null
++            if (!hardware) sprite?.recycle(); sprite=null
+             val sw=ceil(scene.movingWidth*sx).toInt().coerceIn(1,width)
+             val sh=ceil(scene.blockHeight*sy).toInt().coerceIn(1,height)
+             val b=Bitmap.createBitmap(sw,sh,Bitmap.Config.ARGB_8888); sprite=b
+@@ -100,15 +109,15 @@
+             canvas.drawBitmap(moving,null,dst,bitmapPaint)
+         }
+     }
+-    override fun close() { staticBitmap?.recycle(); sprite?.recycle(); staticBitmap=null; sprite=null }
++    override fun close() { if (!hardware) { staticBitmap?.recycle(); sprite?.recycle() }; staticBitmap=null; sprite=null }
+ }
+ 
+ private class DedicatedBoardView(context: Context, private val exchange: RenderExchange,
++                                 private val profile: HybridProfile, private val transition: (String) -> Unit,
+                                  private val failure: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
+     private val surfaceGate = Any()
+     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+     private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+-    private val lowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+     private var target: RasterSize? = null
+     var publishScene: (Int,Int) -> Unit = { _,_ -> }
+     @Volatile private var closed = false
+@@ -125,7 +134,7 @@
+     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
+         super.onSizeChanged(w,h,oldw,oldh)
+         if (w<=0 || h<=0 || closed) return
+-        val size=RasterSize.fit(w,h,if(lowRam) RasterSize.LOW_RAM_PIXELS else RasterSize.NORMAL_PIXELS)
++        val size=RasterSize.fit(w,h,profile.pixels)
+         if (target != size) { target=size; holder.setFixedSize(size.width,size.height) }
+         publishScene(w,h)
+     }
+@@ -139,7 +148,7 @@
+         stopSession()
+         val s=Session(exchange.beginSurface(System.nanoTime()),width,height)
+         session=s
+-        if(debug) Log.i("SF_ENGINE","SURFACE token=${s.token} width=$width height=$height pixels=${width.toLong()*height}")
++        if(debug) Log.i("SF_ENGINE","SURFACE token=${s.token} width=$width height=$height pixels=${width.toLong()*height} profile=$profile")
+         s.thread.start()
+     }
+     override fun surfaceDestroyed(holder: SurfaceHolder) { stopSession() }
+@@ -155,10 +164,12 @@
+     fun release() { closed=true; holder.removeCallback(this); stopSession() }
+     private fun fail(s: Session, message: String) {
+         if(debug) Log.w("SF_ENGINE","FAIL token=${s.token} $message")
+-        mainHandler.post { if(!closed && session===s) failure() }
++        if (profile.lower() != null) exchange.endSurface(s.token)
++        mainHandler.post { if(!closed && session===s) { if (profile.lower() != null) transition(message) else failure() } }
+     }
+     private fun render(s: Session) {
+-        val raster=BoardRaster(s.rasterWidth,s.rasterHeight)
++        val raster=BoardRaster(s.rasterWidth,s.rasterHeight,profile.hardware)
++        val pressure=HybridPressure()
+         var revision=-1L; var consecutiveFailures=0; var posted=0L; var rejected=0L
+         var since=System.nanoTime(); var sumNs=0L; var maxNs=0L
+         try {
+@@ -169,7 +180,10 @@
+                 val ok=synchronized(surfaceGate) {
+                     if(!s.running || session!==s || !exchange.isCurrent(request)) false
+                     else {
+-                        val canvas=holder.lockCanvas()
++                        // Never change producer on an existing surface. The Compose key creates a new
++                        // SurfaceView for every profile transition. API 24/25 stay on CPU.
++                        val canvas=if (profile.hardware && Build.VERSION.SDK_INT >= 26)
++                            holder.lockHardwareCanvas() else holder.lockCanvas()
+                         if(canvas==null) false else {
+                             try { raster.draw(canvas,request.scene,request.x) }
+                             finally { holder.unlockCanvasAndPost(canvas) }
+@@ -182,6 +196,12 @@
+                     val now=System.nanoTime(); val took=now-started
+                     if(exchange.posted(request,now)) {
+                         posted++; sumNs+=took; maxNs=maxOf(maxNs,took)
++                        if (profile.adaptive && profile.lower()!=null && pressure.observe(request.active,now)) {
++                            // Stop accepting taps against the old surface until a new frame is submitted.
++                            exchange.endSurface(s.token)
++                            mainHandler.post { if(!closed && session===s) transition("submission_pressure") }
++                            break
++                        }
+                     } else rejected++
+                     if(debug && now-since>=2_000_000_000L) {
+                         Log.i("SF_ENGINE","SUBMIT token=${s.token} frames=$posted rejected=$rejected spanNs=${now-since} avgNs=${if(posted>0)sumNs/posted else 0} maxNs=$maxNs")
+@@ -203,11 +223,27 @@
+ internal fun DedicatedBoard(exchange: RenderExchange, epoch: Int, tower: List<TowerBlock>,
+     camera: Float, blockHeight: Float, movingWidth: Float, movingX: () -> Float, movingDirection: () -> Float, step: Float,
+     preferredY: Float, towerGap: Float, topMargin: Float, density: Float, active: Boolean,
+-    onWidthChanged: (Float) -> Unit, onFailure: () -> Unit, modifier: Modifier = Modifier) {
++    onWidthChanged: (Float) -> Unit, onFailure: () -> Unit, modifier: Modifier = Modifier,
++    reference95: Boolean = false) {
+     // Snapshot observation is intentionally disabled for the initial X read in update.
+     // Subsequent motion arrives through the mailbox; it does not rerun AndroidView.update.
+     val latestFailure = androidx.compose.runtime.rememberUpdatedState(onFailure)
+-    AndroidView(factory={ ctx -> DedicatedBoardView(ctx,exchange) { latestFailure.value() } },
++    val context = LocalContext.current
++    val lowRam = remember(context) { (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true }
++    var profile by remember(exchange, reference95, lowRam) {
++        mutableStateOf(HybridProfile.initial(Build.VERSION.SDK_INT >= 26, lowRam, reference95))
++    }
++    val selected = profile
++    key(selected) {
++    AndroidView(factory={ ctx -> DedicatedBoardView(ctx,exchange,selected, { reason ->
++        if (profile == selected) {
++            val lower = selected.lower()
++            if (lower != null) {
++                Log.i("SF_ENGINE", "HYBRID_SWITCH from=$selected to=$lower reason=$reason")
++                profile = lower
++            } else latestFailure.value()
++        }
++    }) { latestFailure.value() } },
+         modifier=modifier.onSizeChanged { if(it.width>0) onWidthChanged(it.width.toFloat()) },
+         onReset=null, onRelease={ view -> view.release() },
+         update={ view ->
+@@ -221,4 +257,5 @@
+             }
+             view.publishScene(view.width,view.height)
+         })
++    }
+ }
+--- a/app/src/main/java/com/diegoluan/stackfactory/game/DedicatedCore.kt
++++ b/app/src/main/java/com/diegoluan/stackfactory/game/DedicatedCore.kt
+@@ -62,12 +62,14 @@
+         lock.notifyAll()
+     }
+     fun beginSurface(now: Long): Long = synchronized(lock) {
+-        surface++; ready = true; submitted = null; frozen = false; pendingSince = null
++        submitted?.let { x = it.x; direction = it.direction }
++        surface++; ready = true; submitted = null; pendingSince = null
+         resetClock(now); changed(now); surface
+     }
+     fun endSurface(token: Long) = synchronized(lock) {
+         if (surface == token) {
+-            ready = false; submitted = null; pendingSince = null; frozen = false
++            submitted?.let { x = it.x; direction = it.direction }
++            ready = false; submitted = null; pendingSince = null
+             lock.notifyAll()
+         }
+     }
+--- a/app/src/main/java/com/diegoluan/stackfactory/game/GameScreen.kt
++++ b/app/src/main/java/com/diegoluan/stackfactory/game/GameScreen.kt
+@@ -143,7 +143,7 @@
+     // Dedicated board is the normal production path. Debug reference keeps exact 9.4.2 rendering.
+     val boardExchange = remember { RenderExchange() }
+     var dedicatedFailed by remember { mutableStateOf(false) }
+-    val dedicated = sapeMode == SapeMode.PRODUCTION && !dedicatedFailed
++    val dedicated = (sapeMode == SapeMode.PRODUCTION || sapeMode == SapeMode.REFERENCE95) && !dedicatedFailed
+     val missionManager = remember(context, sapeMode) {
+         DailyMissionManager(context, skipRedundantWrites = sapeMode.synchronized)
+     }
+@@ -1162,7 +1162,8 @@
+                     topMargin = with(density) { movingBlockTopMarginDp.toPx() }, density = density.density,
+                     active = foreground && !gameOver && !isPaused && !pickingSkill && !exitPending,
+                     onWidthChanged = { if (it > 0f && it != measuredCanvasWidthPx) measuredCanvasWidthPx = it },
+-                    onFailure = { fallbackRenderer() }, modifier = Modifier.fillMaxSize()
++                    onFailure = { fallbackRenderer() }, modifier = Modifier.fillMaxSize(),
++                    reference95 = sapeMode == SapeMode.REFERENCE95
+                 ) else StackBlockLayers(
+                     towerBlocks = towerBlocks,
+                     cameraOffset = cameraOffset,
+--- /dev/null
++++ b/app/src/main/java/com/diegoluan/stackfactory/game/HybridPolicy.kt
+@@ -0,0 +1,41 @@
++package com.diegoluan.stackfactory.game
++
++/** One backend per SurfaceView lifetime. Downgrades are bounded and never oscillate. */
++internal enum class HybridProfile(val hardware: Boolean, val pixels: Int, val adaptive: Boolean = true) {
++    LEGACY(false, 320_000, false), LEGACY_LOW(false, 180_000, false),
++    HARDWARE(true, 240_000), SOFTWARE(false, 240_000), ECONOMY(false, 144_000), MINIMUM(false, 90_000);
++    fun lower(): HybridProfile? = when (this) {
++        HARDWARE -> SOFTWARE
++        SOFTWARE -> ECONOMY
++        ECONOMY -> MINIMUM
++        else -> null
++    }
++    companion object {
++        fun initial(hardwareAvailable: Boolean, lowRam: Boolean, reference: Boolean): HybridProfile =
++            if (reference) { if (lowRam) LEGACY_LOW else LEGACY }
++            else if (lowRam) ECONOMY else if (hardwareAvailable) HARDWARE else SOFTWARE
++    }
++}
++
++/** A submission-pressure proxy, not presented FPS or Android Vitals jank.
++ * Two complete windows of 32 active intervals are required before a downgrade.
++ * Idle time is excluded, and healthy windows clear the consecutive-pressure count.
++ */
++internal class HybridPressure {
++    private var last: Long? = null
++    private var samples = 0
++    private var late = 0
++    private var badWindows = 0
++    fun observe(active: Boolean, now: Long): Boolean {
++        if (!active) { last = null; samples = 0; late = 0; badWindows = 0; return false }
++        val previous = last
++        last = now
++        if (previous == null || now <= previous) return false
++        samples++
++        if (now - previous > 34_000_000L) late++
++        if (samples < 32) return false
++        badWindows = if (late >= 16) badWindows + 1 else 0
++        samples = 0; late = 0
++        return badWindows >= 2
++    }
++}
+--- a/app/src/main/java/com/diegoluan/stackfactory/game/SapeRuntime.kt
++++ b/app/src/main/java/com/diegoluan/stackfactory/game/SapeRuntime.kt
+@@ -30,8 +30,8 @@
+ 
+ internal enum class SapeMode(val synchronized: Boolean, val measured: Boolean) {
+     OFF(false,false), BASELINE(false,true), CANDIDATE(true,true), ADAPTIVE(true,true),
+-    PRODUCTION(true,false), PERFORMANCE(true,true), REFERENCE942(true,false);
+-    val productionGraphics: Boolean get() = this == PRODUCTION || this == PERFORMANCE || this == REFERENCE942
++    PRODUCTION(true,false), PERFORMANCE(true,true), REFERENCE942(true,false), REFERENCE95(true,false);
++    val productionGraphics: Boolean get() = this == PRODUCTION || this == PERFORMANCE || this == REFERENCE942 || this == REFERENCE95
+     val monitorsQuality: Boolean get() = productionGraphics || this == ADAPTIVE
+     val monitorsFrames: Boolean get() = measured || monitorsQuality
+     companion object {
+@@ -41,7 +41,11 @@
+                 val file = File(context.filesDir,"sape-mode.txt")
+                 if (!file.isFile || file.length() > 32) PRODUCTION else when(val requested = file.readText().trim()) {
+                     "baseline" -> BASELINE; "candidate" -> CANDIDATE; "adaptive" -> ADAPTIVE;
+-                    "performance" -> PERFORMANCE; else -> if (requested.matches(Regex("reference942:[a-f0-9]{12}"))) REFERENCE942 else PRODUCTION
++                    "performance" -> PERFORMANCE; else -> when {
++                        requested.matches(Regex("reference942:[a-f0-9]{12}")) -> REFERENCE942
++                        requested.matches(Regex("reference95:[a-f0-9]{12}")) -> REFERENCE95
++                        else -> PRODUCTION
++                    }
+                 }
+             }.getOrDefault(PRODUCTION)
+         }
+--- /dev/null
++++ b/app/src/test/java/com/diegoluan/stackfactory/game/HybridPolicyTest.kt
+@@ -0,0 +1,27 @@
++package com.diegoluan.stackfactory.game
++import org.junit.Assert.*
++import org.junit.Test
++class HybridPolicyTest {
++    @Test fun profilesAreBounded() {
++        assertEquals(HybridProfile.HARDWARE, HybridProfile.initial(true,false,false))
++        assertEquals(HybridProfile.SOFTWARE, HybridProfile.initial(false,false,false))
++        assertEquals(HybridProfile.ECONOMY, HybridProfile.initial(true,true,false))
++        assertEquals(HybridProfile.LEGACY, HybridProfile.initial(true,false,true))
++        assertNull(HybridProfile.MINIMUM.lower()); assertNull(HybridProfile.LEGACY.lower())
++        assertEquals(HybridProfile.SOFTWARE, HybridProfile.HARDWARE.lower())
++    }
++    @Test fun pressureRequiresTwoWindowsAndIgnoresPause() {
++        val p=HybridPressure(); var now=0L; assertFalse(p.observe(true,now))
++        repeat(63) { now+=50_000_000; assertFalse(p.observe(true,now)) }
++        now+=50_000_000; assertTrue(p.observe(true,now))
++        assertFalse(p.observe(false,now)); now+=10_000_000_000; assertFalse(p.observe(true,now))
++        repeat(128) { now+=16_000_000; assertFalse(p.observe(true,now)) }
++    }
++    @Test fun resizeDoesNotReopenConsumedTap() {
++        val e=RenderExchange(); val s=BoardScene(1,400,600,emptyList(),0f,50f,100f,200f,24f,12f,1f,4f)
++        val t=e.beginSurface(1); e.update(s,40f,1f,true,1); val a=e.poll(t,-1,1)!!
++        assertTrue(e.posted(a,1)); assertNotNull(e.consume(1,100f,400f)); e.endSurface(t)
++        val n=e.beginSurface(2); assertNull(e.poll(n,-1,2)); assertNull(e.consume(1,100f,400f))
++        e.update(s.copy(epoch=2),0f,1f,true,3); assertNotNull(e.poll(n,-1,3))
++    }
++}

@@ -1,0 +1,16 @@
+PASS isolation
+PASS decodeStrict
+PASS offlineWithoutCache
+PASS offlineCacheAndRecovery
+PASS permissionStopsRetry
+PASS timeout
+PASS staleRevision
+PASS accountChangeDuringRequest
+PASS logoutAndSameUidLogin
+PASS cacheIsolationAcrossRestart
+PASS concurrentRefresh
+PASS lifecycleCancellation
+PASS cacheFailureDoesNotBlockGame
+PASS malformedServerReply
+PASS boundedBackoff
+LUMIS_RESILIENCE: 15 scenarios passed

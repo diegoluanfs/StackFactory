@@ -1,5 +1,6 @@
 package com.diegoluan.stackfactory.auth
 
+import androidx.core.content.edit
 import android.content.Context
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -33,10 +34,15 @@ import kotlinx.coroutines.launch
  * Colisão entre contas não faz merge automático de medalhas ou Lumis.
  */
 class StackAuthController(private val activity: ComponentActivity) {
-    private val credentialManager = CredentialManager.create(activity)
+    private val credentialManager by lazy { CredentialManager.create(activity) }
     private val uiPrefs = activity.getSharedPreferences("sf_auth_ui_v1", Context.MODE_PRIVATE)
-    private val firebaseReady = FirebaseApp.getApps(activity).isNotEmpty()
-    private val auth: FirebaseAuth? = if (firebaseReady) FirebaseAuth.getInstance() else null
+    private val auth: FirebaseAuth? = try {
+        if (FirebaseApp.getApps(activity).isNotEmpty()) FirebaseAuth.getInstance() else null
+    } catch (error: Exception) {
+        Log.w("StackAuth", "Firebase unavailable; offline mode preserved", error)
+        null
+    }
+    private val firebaseReady = auth != null
 
     var user: FirebaseUser? by mutableStateOf(auth?.currentUser)
         private set
@@ -50,22 +56,28 @@ class StackAuthController(private val activity: ComponentActivity) {
         private set
     private var pendingExistingCredential: AuthCredential? = null
 
+    private val authStateListener = FirebaseAuth.AuthStateListener { current -> user = current.currentUser }
+
     init {
         if (!firebaseReady) {
-            error = "Firebase não configurado. Confira o google-services.json."
+            error = "Login indisponível no momento. Você pode continuar offline."
         }
-        auth?.addAuthStateListener { current -> user = current.currentUser }
+        auth?.addAuthStateListener(authStateListener)
+    }
+
+    fun close() {
+        auth?.removeAuthStateListener(authStateListener)
     }
 
     fun useOfflineMode() {
         error = null
         offlineEnabled = true
-        uiPrefs.edit().putBoolean("continue_offline", true).apply()
+        uiPrefs.edit { putBoolean("continue_offline", true) }
     }
 
     fun showLogin() {
         offlineEnabled = false
-        uiPrefs.edit().putBoolean("continue_offline", false).apply()
+        uiPrefs.edit { putBoolean("continue_offline", false) }
         error = null
     }
 
@@ -79,7 +91,7 @@ class StackAuthController(private val activity: ComponentActivity) {
             busy = false
             return
         }
-        service.signInAnonymously().addOnCompleteListener(activity) { task ->
+        StackAuthSession.guest(service).addOnCompleteListener(activity) { task ->
             busy = false
             if (task.isSuccessful) user = task.result?.user
             else showError("Não foi possível criar o perfil de visitante. Confira a conexão e o provedor Anônimo no Firebase.")
@@ -121,12 +133,7 @@ class StackAuthController(private val activity: ComponentActivity) {
                 }
                 val idToken = GoogleIdTokenCredential.createFrom(selected.data).idToken
                 val googleCredential = GoogleAuthProvider.getCredential(idToken, null)
-                val existing = service.currentUser
-                val result = if (existing != null && existing.isAnonymous) {
-                    existing.linkWithCredential(googleCredential)
-                } else {
-                    service.signInWithCredential(googleCredential)
-                }
+                val result = StackAuthSession.authenticate(service, googleCredential)
                 result.addOnCompleteListener(activity) { task ->
                     busy = false
                     if (task.isSuccessful) {
@@ -177,7 +184,7 @@ class StackAuthController(private val activity: ComponentActivity) {
         busy = true
         // Nunca enviar telemetria pendente da conta antiga para o novo UID.
         StackTelemetry.prepareForAccountChange(activity)
-        service.signInWithCredential(credential).addOnCompleteListener(activity) { task ->
+        StackAuthSession.enterExisting(service, credential).addOnCompleteListener(activity) { task ->
             busy = false
             if (task.isSuccessful) {
                 pendingExistingCredential = null
@@ -199,12 +206,12 @@ class StackAuthController(private val activity: ComponentActivity) {
     /** Sair não apaga o progresso do SQLite/SharedPreferences. */
     fun signOut() {
         StackTelemetry.prepareForAccountChange(activity)
-        auth?.signOut()
+        auth?.let(StackAuthSession::logout)
         user = null
         // Return to the game menu; the account icon now says "Iniciar sessão".
         // This preference affects the UI only; progress and credentials aren't copied.
         offlineEnabled = true
-        uiPrefs.edit().putBoolean("continue_offline", true).apply()
+        uiPrefs.edit { putBoolean("continue_offline", true) }
         pendingExistingCredential = null
         accountCollision = false
         error = null
@@ -214,4 +221,16 @@ class StackAuthController(private val activity: ComponentActivity) {
     }
 
     private fun showError(message: String) { error = message }
+}
+
+/** Shared identity operations. No test credentials, alternate endpoint or provider in production. */
+internal object StackAuthSession {
+    fun guest(auth: FirebaseAuth) = auth.signInAnonymously()
+    fun authenticate(auth: FirebaseAuth, credential: AuthCredential): com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult> {
+        val existing = auth.currentUser
+        return if (existing != null && existing.isAnonymous) existing.linkWithCredential(credential)
+        else auth.signInWithCredential(credential)
+    }
+    fun enterExisting(auth: FirebaseAuth, credential: AuthCredential) = auth.signInWithCredential(credential)
+    fun logout(auth: FirebaseAuth) = auth.signOut()
 }
