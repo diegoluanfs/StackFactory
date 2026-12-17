@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Release hold: only change after audience, SDK, privacy and ad review.
+         Same behavior for all accounts, devices and reviewers. -->
+    <bool name="sf_ads_compliance_approved">false</bool>
+</resources>

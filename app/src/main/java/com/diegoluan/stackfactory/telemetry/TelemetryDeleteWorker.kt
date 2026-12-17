@@ -15,27 +15,30 @@ import java.util.concurrent.TimeUnit
 class TelemetryDeleteWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val app = applicationContext
-        if (!StackTelemetry.remoteDeletionPending(app)) return Result.success()
+        // Old jobs without a bound owner do not delete anything. A new job is
+        // scheduled when the actual owner signs in.
+        val uid = inputData.getString("owner_uid") ?: return Result.success()
+        if (!StackTelemetry.remoteDeletionPending(app, uid)) return Result.success()
         if (FirebaseApp.getApps(app).isEmpty()) return Result.retry()
         try {
-            // Não criar outra identidade apenas para excluir dados.
-            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return Result.retry()
-            // Nunca apagar dados do novo perfil por uma solicitação do perfil anterior.
-            val owner = StackTelemetry.deletionOwnerUid(app)
-            if (owner == null || owner != uid) return Result.retry()
+            val auth = FirebaseAuth.getInstance()
+            if (auth.currentUser?.uid != uid) return Result.retry()
             val collection = FirebaseFirestore.getInstance()
                 .collection("players").document(uid).collection("telemetry")
             // Lotes pequenos limitam memória/tempo e permitem retentativa.
             repeat(25) {
-                if (isStopped) return Result.retry()
+                if (isStopped || auth.currentUser?.uid != uid ||
+                    !StackTelemetry.remoteDeletionPending(app, uid)) return Result.retry()
                 val snapshot = Tasks.await(collection.limit(100).get(Source.SERVER), 25, TimeUnit.SECONDS)
                 if (snapshot.isEmpty) {
-                    StackTelemetry.remoteDeletionFinished(app)
-                    return Result.success()
+                    if (auth.currentUser?.uid != uid) return Result.retry()
+                    return if (StackTelemetry.remoteDeletionFinished(app, uid)) Result.success() else Result.retry()
                 }
-                snapshot.documents.forEach { document ->
-                    Tasks.await(document.reference.delete(), 25, TimeUnit.SECONDS)
-                }
+                if (auth.currentUser?.uid != uid || isStopped ||
+                    !StackTelemetry.remoteDeletionPending(app, uid)) return Result.retry()
+                val batch = FirebaseFirestore.getInstance().batch()
+                snapshot.documents.forEach { document -> batch.delete(document.reference) }
+                Tasks.await(batch.commit(), 25, TimeUnit.SECONDS)
             }
             return Result.retry()
         } catch (error: Exception) {

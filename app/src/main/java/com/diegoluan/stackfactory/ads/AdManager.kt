@@ -34,6 +34,7 @@ class AdManager(
     private val expirationMs = 55 * 60_000L
 
     fun loadInterstitial() {
+        if (!AdReleasePolicy.approved(activity)) { clear(); return }
         enabled = true // Somente a MainActivity deve chamar após canRequestAds().
         if (loading || showing || activity.isFinishing || activity.isDestroyed) return
         if (interstitial != null && !isExpired()) return

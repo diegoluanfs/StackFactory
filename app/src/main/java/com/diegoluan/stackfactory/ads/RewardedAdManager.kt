@@ -28,6 +28,7 @@ class RewardedAdManager(
     private var epoch = 0
 
     fun load() {
+        if (!AdReleasePolicy.approved(activity)) { clear(); return }
         enabled = true // MainActivity só chama após aprovação do UMP.
         if (loading || showing || activity.isFinishing || activity.isDestroyed) return
         if (rewarded != null && !expired()) return

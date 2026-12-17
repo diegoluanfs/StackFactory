@@ -81,6 +81,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diegoluan.stackfactory.ads.RewardedAdManager
 import com.diegoluan.stackfactory.ads.AdManager
+import com.diegoluan.stackfactory.ads.AdReleasePolicy
 import com.diegoluan.stackfactory.ads.BannerAd
 import com.diegoluan.stackfactory.ads.bannerHeightDp
 import com.diegoluan.stackfactory.audio.GameAudioController
@@ -325,6 +326,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestAdsConsent() {
+        if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (!isUiActive() || consentRequested) return
         consentRequested = true
         try {
@@ -370,6 +372,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPrivacyOptions() {
+        if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (!isUiActive() || privacyFormActive) return
         privacyFormActive = true
         adsConsentConfirmed = false
@@ -397,9 +400,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateAdsAvailability() {
+        if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (isFinishing || isDestroyed || privacyFormActive || !adsConsentConfirmed) return
         try {
-            if (!UserMessagingPlatform.getConsentInformation(this).canRequestAds()) {
+            if (!AdReleasePolicy.canLoad(AdReleasePolicy.approved(this), adsConsentConfirmed,
+                    UserMessagingPlatform.getConsentInformation(this).canRequestAds())) {
                 disableAds()
                 return
             }
@@ -458,6 +463,7 @@ private fun StackFactoryApp(
     // Backup and high-score recovery run in the background; the player is
     // never asked to start or monitor cloud synchronization manually.
     LaunchedEffect(signedUid) {
+        optionalOperation("resume account telemetry deletion") { StackTelemetry.onIdentityAvailable(context) }
         signedUid?.let { uid -> optionalOperation("authenticated referral") { com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, uid) } }
         signedUid?.let { uid ->
             runCatching { cloudProgress.schedule(uid) }

@@ -34,6 +34,7 @@ fun bannerHeightDp(context: Context, widthDp: Int): Int =
 @Composable
 fun BannerAd(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    if (!AdReleasePolicy.approved(context)) return
     val lifecycleOwner = LocalLifecycleOwner.current
     val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1).coerceAtLeast(1)
     var failedLoads by remember { mutableIntStateOf(0) }

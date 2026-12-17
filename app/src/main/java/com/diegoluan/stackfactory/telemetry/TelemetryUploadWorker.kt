@@ -41,7 +41,8 @@ class TelemetryUploadWorker(
 
             events.forEach { event ->
                 if (isStopped || !StackTelemetry.isEnabled(context) ||
-                    auth.currentUser?.uid != uid
+                    auth.currentUser?.uid != uid ||
+                    StackTelemetry.remoteDeletionPending(context, uid)
                 ) return Result.retry()
                 val reference = firestore.collection("players").document(uid)
                     .collection("telemetry").document(event.id)
@@ -56,6 +57,8 @@ class TelemetryUploadWorker(
                 )
                 // Transação atômica: no retry com o mesmo ID, não duplica a escrita.
                 Tasks.await(firestore.runTransaction { transaction ->
+                    check(StackTelemetry.isEnabled(context) && auth.currentUser?.uid == uid &&
+                        !StackTelemetry.remoteDeletionPending(context, uid)) { "Telemetry upload stopped" }
                     if (!transaction.get(reference).exists()) {
                         transaction.set(reference, payload)
                     }

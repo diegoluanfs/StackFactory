@@ -10,6 +10,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -33,6 +34,9 @@ object StackTelemetry {
     private const val SYNC_NAME = "stackfactory_telemetry_upload"
     private const val DELETE_NAME = "stackfactory_telemetry_delete"
     private const val KEY_DELETE_REMOTE = "delete_remote_pending"
+    private const val KEY_DELETE_OWNERS = "delete_remote_owners_v2"
+    private const val KEY_UNRESOLVED_LEGACY = "delete_remote_unresolved_legacy"
+    private const val KEY_LEGACY_OWNER = "pending_delete_uid"
     private const val CHECKPOINT_INTERVAL = 10
 
     private var store: TelemetryDatabase? = null
@@ -73,17 +77,20 @@ object StackTelemetry {
         val app = context.applicationContext
         initialize(app)
         if (enabled == isEnabled(app)) return
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ENABLED, enabled)
-            .putBoolean(KEY_DELETE_REMOTE, !enabled || remoteDeletionPending(app))
-            .putString("pending_delete_uid", if (!enabled) {
-                runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
-            } else {
-                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .getString("pending_delete_uid", null)
-            })
-            .remove(KEY_OPEN_GAME)
-            .commit()
+        // Offline opt-out clears local events but cannot invent a remote owner.
+        val pending = readDeletionQueue(app)
+        val updated = if (!enabled) pending.request(currentUid()) else pending
+        if (!app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .putStringSet(KEY_DELETE_OWNERS, updated.owners)
+                .putBoolean(KEY_UNRESOLVED_LEGACY, updated.unresolvedLegacy)
+                .remove(KEY_DELETE_REMOTE)
+                .remove(KEY_LEGACY_OWNER)
+                .remove(KEY_OPEN_GAME)
+                .commit()) {
+            Log.w(TAG, "Não foi possível salvar a preferência de privacidade")
+            return
+        }
         applyAnalyticsCollection(app, enabled)
         applyCrashCollection(app, enabled)
         if (enabled) {
@@ -243,26 +250,33 @@ object StackTelemetry {
         }
     }
 
-    fun remoteDeletionPending(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DELETE_REMOTE, false)
+    private fun currentUid(): String? =
+        runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
 
-    fun deletionOwnerUid(context: Context): String? =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("pending_delete_uid", null)
+    private fun readDeletionQueue(context: Context): TelemetryDeletionQueue {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return TelemetryDeletionQueue(
+            prefs.getStringSet(KEY_DELETE_OWNERS, emptySet()).orEmpty().toSet(),
+            prefs.getBoolean(KEY_UNRESOLVED_LEGACY, false)
+        ).migrate(prefs.getBoolean(KEY_DELETE_REMOTE, false), prefs.getString(KEY_LEGACY_OWNER, null))
+    }
+
+    @Synchronized
+    fun remoteDeletionPending(context: Context, uid: String? = currentUid()): Boolean =
+        readDeletionQueue(context).pending(uid)
+
+    /** Resume only requests belonging to the authenticated user. */
+    fun onIdentityAvailable(context: Context) {
+        if (remoteDeletionPending(context)) scheduleRemoteDeletion(context)
+        else scheduleSync(context)
+    }
 
     /** Ao trocar UID, eventos analíticos não enviados não podem migrar de conta. */
     @Synchronized
     fun prepareForAccountChange(context: Context) {
         val app = context.applicationContext
         WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME)
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (remoteDeletionPending(app) && deletionOwnerUid(app) == null) {
-            // Vínculo de exclusão pendente criada numa versão anterior.
-            runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()?.let { uid ->
-                prefs.edit().putString("pending_delete_uid", uid).commit()
-            }
-        }
+        // A legacy request without a known UID must never be assigned to a new login.
         store?.purgeAll()
         inForeground = false
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -271,22 +285,33 @@ object StackTelemetry {
         sessionId = ""
     }
 
-    fun remoteDeletionFinished(context: Context) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_DELETE_REMOTE, false)
-            .remove("pending_delete_uid").commit()
-        scheduleSync(context)
+    @Synchronized
+    fun remoteDeletionFinished(context: Context, uid: String): Boolean {
+        val pending = readDeletionQueue(context).complete(uid)
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(KEY_DELETE_OWNERS, pending.owners)
+            .putBoolean(KEY_UNRESOLVED_LEGACY, pending.unresolvedLegacy)
+            .remove(KEY_DELETE_REMOTE).remove(KEY_LEGACY_OWNER).commit()
+        if (saved) scheduleSync(context)
+        return saved
     }
 
     private fun scheduleRemoteDeletion(context: Context) {
         if (!FirebaseApp.getApps(context).any()) return
-        val request = OneTimeWorkRequestBuilder<TelemetryDeleteWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            DELETE_NAME, ExistingWorkPolicy.KEEP, request
-        )
+        val uid = currentUid() ?: return
+        if (!remoteDeletionPending(context, uid)) return
+        try {
+            val request = OneTimeWorkRequestBuilder<TelemetryDeleteWorker>()
+                .setInputData(workDataOf("owner_uid" to uid))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "$DELETE_NAME-$uid", ExistingWorkPolicy.KEEP, request
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "Não foi possível agendar exclusão de telemetria", error)
+        }
     }
 
     private fun logAnalytics(context: Context, type: String, value: Int, detail: String) {
