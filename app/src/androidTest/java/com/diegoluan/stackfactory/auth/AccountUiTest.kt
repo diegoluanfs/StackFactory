@@ -35,6 +35,29 @@ class AccountUiTest {
         node("sf_login_existing").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("keep", "existing"), actions) }
     }
+    @Test fun existingEmailLoginIsExplicitAndRequiresBothFields() {
+        val actions = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            StackLoginContent(false, null, false, {}, {}, {}, {}, {},
+                onEmail = { email, password -> actions.add(email to password) })
+        }
+        node("sf_login_email").performScrollTo().performClick()
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_email_input").performTextInput("example@example.invalid")
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_password_input").performTextInput("synthetic-test-password")
+        node("sf_email_submit").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("example@example.invalid" to "synthetic-test-password"), actions) }
+        node("sf_password_input").assertDoesNotExist()
+    }
+
+    @Test fun privacyCenterAvailableBeforeLogin() {
+        compose.setContent { StackLoginContent(false, null, false, {}, {}, {}, {}, {}) }
+        node("sf_privacy_center").performScrollTo().performClick()
+        node("sf_privacy_policy").assertIsDisplayed()
+        node("sf_privacy_delete_web").assertIsDisplayed()
+    }
+
     @Test fun logoutCancelAndConfirmAreDifferentFromDeletion() {
         val open = mutableStateOf(true)
         val actions = mutableListOf<String>()

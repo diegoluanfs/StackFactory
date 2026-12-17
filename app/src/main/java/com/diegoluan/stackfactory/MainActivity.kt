@@ -93,6 +93,7 @@ import com.diegoluan.stackfactory.lumis.LumisSnapshot
 import com.diegoluan.stackfactory.lumis.LumisWalletCard
 import com.diegoluan.stackfactory.telemetry.StackTelemetry
 import com.diegoluan.stackfactory.account.AccountDeletionDialog
+import com.diegoluan.stackfactory.account.PrivacyCenterButton
 import com.diegoluan.stackfactory.auth.StackAuthController
 import com.diegoluan.stackfactory.auth.StackAuthGate
 import com.diegoluan.stackfactory.cloud.PlayerProgressCloud
@@ -846,6 +847,7 @@ fun StartScreen(
             }
             Spacer(Modifier.height(14.dp))
 
+            PrivacyCenterButton()
             if (showPrivacyOptions) {
                 Text(
                     text = "OPÇÕES DE PRIVACIDADE",
@@ -952,6 +954,10 @@ fun StartScreen(
                             },
                             prominent = true
                         )
+                        ProfileMenuAction("Excluir conta e dados", onClick = {
+                            accountMenuOpen = false
+                            deleteAccountDialogOpen = true
+                        })
                         ProfileMenuAction("Sair da conta", onClick = {
                             accountMenuOpen = false
                             signOutConfirmOpen = true
@@ -962,6 +968,7 @@ fun StartScreen(
                             onConnectAccount()
                         }, prominent = true)
                     }
+                    PrivacyCenterButton()
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.fillMaxWidth().height(1.dp)

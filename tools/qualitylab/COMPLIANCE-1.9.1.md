@@ -1,0 +1,42 @@
+# StackFactory — Compliance & Stability 1.9.1 (work in progress)
+
+Base: 68c91e5. Production remains on main. Do not release until every blocker is verified.
+No AAB generated and no version code changed by this patch.
+
+## Implemented in source
+- Permanent privacy/deletion links in login and menu, independent of UMP and authentication.
+- Direct in-app account deletion entry, without requiring sign-out; existing authenticated Firestore request preserved.
+- Existing-account email/password sign-in through Firebase (no public email registration, embedded credentials, reviewer bypass, automatic account merge or credential persistence).
+- Instrumented UI regression cases for login and privacy.
+
+## Release blockers and owner actions
+1. Actual audience: obtain rejection details and inspect real APK screenshots/video (splash, menu, gameplay, avatar, wallet, ads, store default and custom listings in every language). Compare real design and marketing to declared age ranges. If genuinely child-directed or mixed, declare children and comply with Families; do not use visual changes or age gate to conceal actual targeting. Keep release blocked until documented.
+2. Firebase Authentication: enable Email/Password provider if retaining the new login. Create a dedicated non-admin account through Firebase console, ensure no MFA/OTP dependency, verify Lumis Core membership and all real features with this account. Use only authorized test data and legitimate entitlements, never a reviewer-only bypass. Enable email enumeration protection; verify generic errors and no credential logging. Enter credentials only in Play Console; never commit them. If provider cannot be enabled or account cannot access all features, do not claim complete access.
+3. Deletion: check public form in incognito without sign-in and verify support notifications. Use a dedicated disposable account; confirm account_deletion_requests/{uid} is written and only accessible to owner/authorized admin. Validate manual administrative procedure or deployed backend for full Firebase Auth deletion, recursive Firestore data removal (players/{uid}, games, telemetry, backups, referral links/attributions, related data), Lumis Core scope and account associations, legal/financial retention, Play Games/Analytics where applicable, and confirmation to user. Do not execute deletion on unrelated users or invent collection names; inspect real backend inventory. Reconcile shared-account deletion with other games; unlink alone is not full deletion. Test partial telemetry deletion separately. A request document is not completed deletion.
+4. Ads: verify UMP configuration and SDKs, consent regions, age protections and ad formats on actual release. If child/mixed audience, implement appropriate age-neutral screening, child/unknown-age data restrictions and Families self-certified SDKs before ads or other restricted collection. Verify actual behavior, do not simply assume UMP covers age. Review Brazilian rules for minors and applicable regional regulations. No ad policy changes in this patch.
+5. Commerce: MainActivity mounts read-only CoreProfileCard; UniversalAvatar contains billing but reachability and server products must be checked. Inspect actual distributed versions; verify purchase/restore and tokens/entitlements if accessible. Data safety and IARC must describe real availability, not just dependency presence. Do not purchase real items during automated tests.
+6. Data safety: check all distributed versions; verify name/email/user IDs, device IDs, approximate location, crash/diagnostics, interactions, progress, referrals, purchase history if applicable, all purposes and optionality. Telemetry opt-in is independent of AdMob. Verify all data transmitted over secure connections and actual retention. Update privacy document and Play Console to reflect email sign-in if enabled, and actual retention/controller/contact.
+7. Test release with device and backend before changing versionCode; use highest unused Play versionCode, not assumed 11. Keep existing upload key, generate AAB manually in Android Studio, preserve exact mapping/hash and run existing QualityLab acceptance checks.
+
+## Local validation (PowerShell)
+Run from StackFactory root:
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebugAndroidTest
+if ($LASTEXITCODE -ne 0) { throw "Build/tests failed" }
+adb devices
+.\gradlew.bat :app:connectedDebugAndroidTest
+if ($LASTEXITCODE -ne 0) { throw "Instrumented tests failed" }
+git diff --check
+```
+For a targeted first device pass:
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.diegoluan.stackfactory.auth.AccountUiTest,com.diegoluan.stackfactory.account.PrivacyCenterTest"
+```
+Use emulator/test project for destructive tests. Do not expose keystore, service account keys or real user credentials.
+
+Official references:
+- https://support.google.com/googleplay/android-developer/answer/10144311
+- https://support.google.com/googleplay/android-developer/answer/13327111
+- https://support.google.com/googleplay/android-developer/answer/15748846
+- https://support.google.com/googleplay/android-developer/answer/9893335
+- https://firebase.google.com/docs/auth/android/password-auth

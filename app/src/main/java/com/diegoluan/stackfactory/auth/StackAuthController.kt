@@ -176,6 +176,36 @@ class StackAuthController(private val activity: ComponentActivity) {
         }
     }
 
+    /** Sign in only to existing Firebase accounts; no special reviewer identity or bypass. */
+    fun signInWithEmail(email: String, password: String) {
+        val service = auth ?: return showError("Firebase não está disponível.")
+        if (busy) return
+        if (service.currentUser != null) {
+            return showError("Saia da conta atual antes de entrar em outra.")
+        }
+        if (email.isBlank() || password.isEmpty()) return showError("Informe e-mail e senha.")
+        error = null
+        accountCollision = false
+        pendingExistingCredential = null
+        busy = true
+        try {
+            StackTelemetry.prepareForAccountChange(activity)
+            service.signInWithEmailAndPassword(email.trim(), password)
+                .addOnCompleteListener(activity) { task ->
+                    busy = false
+                    if (task.isSuccessful) {
+                        user = task.result?.user
+                        error = null
+                    } else {
+                        showError("Não foi possível entrar. Confira as credenciais ou a disponibilidade do serviço.")
+                    }
+                }
+        } catch (_: Exception) {
+            busy = false
+            showError("Não foi possível iniciar a autenticação. Tente novamente.")
+        }
+    }
+
     /** Decisão explícita do usuário após colisão, sem merge automático de dados. */
     fun enterExistingGoogleAccount() {
         val service = auth ?: return
@@ -223,7 +253,7 @@ class StackAuthController(private val activity: ComponentActivity) {
     private fun showError(message: String) { error = message }
 }
 
-/** Shared identity operations. No test credentials, alternate endpoint or provider in production. */
+/** Shared identity operations. No embedded credentials or alternate endpoint in production. */
 internal object StackAuthSession {
     fun guest(auth: FirebaseAuth) = auth.signInAnonymously()
     fun authenticate(auth: FirebaseAuth, credential: AuthCredential): com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult> {

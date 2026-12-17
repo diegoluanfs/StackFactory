@@ -20,16 +20,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,9 +41,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diegoluan.stackfactory.R
+import com.diegoluan.stackfactory.account.PrivacyCenterButton
 import kotlinx.coroutines.delay
 
 /** Splash Compose após splash do sistema; sem alterar o AndroidManifest. */
@@ -76,7 +82,7 @@ private fun StackLoginScreen(controller: StackAuthController) {
         busy = controller.busy, error = controller.error, collision = controller.accountCollision,
         onGoogle = controller::signInWithGoogle, onGuest = controller::signInAsGuest,
         onOffline = controller::useOfflineMode, onExisting = controller::enterExistingGoogleAccount,
-        onKeepGuest = controller::dismissCollision
+        onKeepGuest = controller::dismissCollision, onEmail = controller::signInWithEmail
     )
 }
 
@@ -85,8 +91,10 @@ private fun StackLoginScreen(controller: StackAuthController) {
 internal fun StackLoginContent(
     busy: Boolean, error: String?, collision: Boolean,
     onGoogle: () -> Unit, onGuest: () -> Unit, onOffline: () -> Unit,
-    onExisting: () -> Unit, onKeepGuest: () -> Unit
+    onExisting: () -> Unit, onKeepGuest: () -> Unit,
+    onEmail: ((String, String) -> Unit)? = null
 ) {
+    var emailOpen by remember { mutableStateOf(false) }
     val cyan = Color(0xFF75E9FF)
     val muted = Color(0xFFB7C7DD)
     Box(Modifier.fillMaxSize().background(Color(0xFF080F20)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
@@ -113,6 +121,12 @@ internal fun StackLoginContent(
                     colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = Color(0xFF0B182B))) {
                     Text("Continuar com Google", fontWeight = FontWeight.Bold)
                 }
+                if (onEmail != null) {
+                    OutlinedButton(onClick = { emailOpen = true }, enabled = !busy && !collision,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_email")) {
+                        Text("Entrar com e-mail", color = Color.White)
+                    }
+                }
                 OutlinedButton(onClick = onGuest, enabled = !busy && !collision,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_guest")) {
                     Text("Jogar como visitante", color = Color.White)
@@ -133,8 +147,57 @@ internal fun StackLoginContent(
             }
             Text("O login não ativa estatísticas opcionais nem altera o saldo local de Lumis.",
                 color = muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            PrivacyCenterButton()
         }
     }
+    if (emailOpen && onEmail != null) {
+        ExistingEmailDialog(onDismiss = { emailOpen = false }, onSubmit = { email, password ->
+            emailOpen = false
+            onEmail(email, password)
+        })
+    }
+}
+
+/** Credentials are held only in transient Compose state, never in saved state or preferences. */
+@Composable
+internal fun ExistingEmailDialog(onDismiss: () -> Unit, onSubmit: (String, String) -> Unit) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    fun dismiss() {
+        email = ""
+        password = ""
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = { dismiss() },
+        title = { Text("Entrar em conta existente") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Utilize as credenciais de uma conta já cadastrada. Esta opção não cria uma nova conta.")
+                OutlinedTextField(value = email, onValueChange = { email = it },
+                    modifier = Modifier.fillMaxWidth().testTag("sf_email_input"),
+                    label = { Text("E-mail") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                OutlinedTextField(value = password, onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth().testTag("sf_password_input"),
+                    label = { Text("Senha") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = email.isNotBlank() && password.isNotEmpty(),
+                modifier = Modifier.testTag("sf_email_submit"),
+                onClick = {
+                    val enteredEmail = email.trim()
+                    val enteredPassword = password
+                    email = ""
+                    password = ""
+                    onSubmit(enteredEmail, enteredPassword)
+                }) { Text("Entrar") }
+        },
+        dismissButton = { TextButton(onClick = { dismiss() }) { Text("Cancelar") } }
+    )
 }
 
 /** Confirmation reused by the actual menu and the isolated UI regression. */
@@ -143,7 +206,7 @@ internal fun AccountSignOutDialog(guest: Boolean, onConfirm: () -> Unit, onDismi
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("Sair da conta?") },
         text = { Text(if (guest) "Sem vínculo com Google, talvez não seja possível recuperar o perfil visitante. O progresso local permanece no aparelho."
-            else "Você poderá entrar novamente com Google. O progresso local permanece no aparelho.") },
+            else "Você poderá entrar novamente com seu método de login. O progresso local permanece no aparelho.") },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("sf_logout_confirm")) { Text("Sair", color = Color(0xFFFFC48D)) } },
         dismissButton = { Column(horizontalAlignment = Alignment.End) {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("sf_logout_cancel")) { Text("Cancelar", color = Color(0xFF75E9FF)) }

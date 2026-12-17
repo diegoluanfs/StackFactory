@@ -35,11 +35,12 @@ fun AccountDeletionDialog(uid: String, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Você pode solicitar a exclusão da sua conta e dos dados associados " +
-                        "ao StackFactory. A solicitação será enviada com segurança ao Firebase."
+                        "ao StackFactory. A solicitação será enviada ao Firebase para processamento."
                 )
                 Text(
-                    "Seu pedido será analisado e processado. Não desinstale o jogo " +
-                        "para enviar a solicitação."
+                    "A conta pode estar vinculada ao Lumis Core e a outros jogos. " +
+                        "O atendimento verificará o alcance da exclusão com você. " +
+                        "Enviar o pedido não significa que os dados já foram excluídos."
                 )
                 if (result != null) {
                     Spacer(modifier = androidx.compose.ui.Modifier.height(3.dp))
@@ -66,7 +67,7 @@ fun AccountDeletionDialog(uid: String, onDismiss: () -> Unit) {
                             .addOnSuccessListener { snapshot ->
                                 if (snapshot.exists()) {
                                     success = true
-                                    result = "Sua solicitação já foi recebida."
+                                    result = "Já existe uma solicitação registrada. Consulte o suporte para acompanhar o pedido."
                                     sending = false
                                 } else {
                                     ref.set(
