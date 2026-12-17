@@ -1,0 +1,59 @@
+"""Static checks for the current held candidate, never a release approval."""
+import argparse
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def audit(root):
+    root = Path(root)
+    values = ET.parse(root / "app/src/main/res/values/compliance.xml").getroot()
+    manifest = ET.parse(root / "app/src/main/AndroidManifest.xml").getroot()
+    checks = []
+    for key in ("sf_ads_compliance_approved", "sf_billing_compliance_approved"):
+        matches = [n for n in values.findall("bool") if n.get("name") == key]
+        checks.append((key + " held", len(matches) == 1 and (matches[0].text or "").strip() == "false"))
+    application = manifest.find("application")
+    for key in ("firebase_crashlytics_collection_enabled",
+                "firebase_analytics_collection_enabled",
+                "google_analytics_adid_collection_enabled"):
+        matches = [n for n in application.findall("meta-data") if n.get(ANDROID + "name") == key] if application is not None else []
+        checks.append((key + " defaults off", len(matches) == 1 and matches[0].get(ANDROID + "value") == "false"))
+    # This is only the source manifest; merged release manifest requires manual review.
+    permissions = {n.get(ANDROID + "name") for n in manifest.findall("uses-permission")}
+    checks.append(("no precise/coarse GPS permission in source manifest",
+                   not permissions.intersection({"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"})))
+    base = root / "app/src/main/java/com/diegoluan"
+    for relative, tokens in {
+        "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "onIdentityAvailable"),
+        "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
+        "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
+        "stackfactory/telemetry/TelemetryDeleteWorker.kt": ('inputData.getString("owner_uid")', "auth.currentUser?.uid != uid"),
+        "lumis/LumisBilling.kt": ("BillingReleasePolicy.approved", "PurchasePolicy.restorable", "operationLock.tryLock()"),
+    }.items():
+        path = base / relative
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        checks.append((relative, all(token in text for token in tokens)))
+    return checks
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        checks = audit(args.root)
+    except (OSError, ET.ParseError) as exc:
+        print("FAILED: " + str(exc), file=sys.stderr)
+        return 1
+    for label, ok in checks:
+        print(("PASS " if ok else "FAIL ") + label)
+    print(f"{sum(ok for _, ok in checks)}/{len(checks)} static checks passed")
+    print("Static checks only. Release remains blocked.")
+    return 0 if all(ok for _, ok in checks) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

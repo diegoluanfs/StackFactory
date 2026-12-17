@@ -1,0 +1,32 @@
+package com.diegoluan.stackfactory
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Verify isolation before the selected local regression, not Firebase production. */
+@RunWith(AndroidJUnit4::class)
+class ComplianceDevicePreflightTest {
+    @Test
+    @Suppress("DEPRECATION")
+    fun disposableOfflineDeviceHasNoActiveFirebaseAccount() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        assertFalse("Network capability available; disconnect dedicated emulator",
+            cm.allNetworks.any {
+                cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            })
+        if (FirebaseApp.getApps(context).isNotEmpty()) {
+            assertNull("An authenticated account exists; do not use personal data",
+                FirebaseAuth.getInstance().currentUser)
+        }
+    }
+}

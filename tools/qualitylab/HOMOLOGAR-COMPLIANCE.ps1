@@ -1,0 +1,140 @@
+[CmdletBinding()]
+param(
+    [switch]$DeviceTests,
+    [switch]$DedicatedOfflineEmulator,
+    [ValidatePattern('^emulator-[0-9]+$')][string]$Serial = 'emulator-5554'
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$previousSerial = $env:ANDROID_SERIAL
+$reportDir = $null
+$steps = New-Object System.Collections.ArrayList
+$exitCode = 1
+$head = ''
+$branch = ''
+$failure = $null
+
+function Run-Step {
+    param([string]$Name, [string]$Executable, [string[]]$Arguments)
+    $log = Join-Path $reportDir ($Name + '.log')
+    Write-Host "=== $Name ===" -ForegroundColor Cyan
+    $previousPreference = $ErrorActionPreference
+    $code = 1
+    $started = [DateTime]::UtcNow
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $Executable @Arguments 2>&1 | Tee-Object -FilePath $log | Out-Host
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousPreference
+        [void]$steps.Add([ordered]@{
+            name = $Name; exit_code = $code
+            seconds = [Math]::Round(([DateTime]::UtcNow - $started).TotalSeconds, 2)
+            log = [IO.Path]::GetFileName($log)
+        })
+    }
+    if ($code -ne 0) { throw "Step failed: $Name (exit $code)" }
+}
+
+function Get-AdbValue {
+    param([string[]]$Arguments)
+    $output = @(& adb @Arguments)
+    if ($LASTEXITCODE -ne 0) { throw 'ADB command failed.' }
+    return ($output -join " ").Trim()
+}
+
+function Assert-OfflineEmulator {
+    if (-not $DedicatedOfflineEmulator) { throw 'Use a disposable emulator without personal accounts. Explicit -DedicatedOfflineEmulator is required.' }
+    $devices = @(& adb devices)
+    if ($LASTEXITCODE -ne 0) { throw 'adb devices failed.' }
+    $connected = @($devices | Where-Object { $_ -match '^\S+\s+device\s*$' })
+    if ($connected.Count -ne 1 -or $connected[0] -notmatch ('^' + [regex]::Escape($Serial) + '\s+device\s*$')) {
+        throw "Connect ONLY the dedicated $Serial. No other device may be online."
+    }
+    if ((Get-AdbValue @('-s',$Serial,'shell','getprop','ro.kernel.qemu')) -ne '1') { throw 'Physical devices are not allowed for this runner.' }
+    if ((Get-AdbValue @('-s',$Serial,'shell','settings','get','global','airplane_mode_on')) -ne '1') {
+        throw 'Enable airplane mode manually in the dedicated emulator.'
+    }
+    if ((Get-AdbValue @('-s',$Serial,'shell','settings','get','global','wifi_on')) -ne '0') {
+        throw 'Turn Wi-Fi off manually in the dedicated emulator.'
+    }
+}
+
+Push-Location $root
+try {
+    if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
+    $head = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $head -notmatch '^[0-9a-f]{40}$') { throw 'Cannot determine Git commit.' }
+    $branch = (& git branch --show-current).Trim()
+    if ($LASTEXITCODE -ne 0 -or $branch -ne 'fix/compliance-v1.9.1') { throw 'Switch to fix/compliance-v1.9.1 first.' }
+    $dirty = @(& git status --porcelain)
+    if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Working tree must be clean. Commit or review local changes; this script never resets files.' }
+
+    $folder = 'compliance-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + $head.Substring(0,7) + '-' + [Guid]::NewGuid().ToString('N').Substring(0,6)
+    $reportDir = Join-Path $root (Join-Path '.qualitylab' $folder)
+    New-Item -ItemType Directory -Path $reportDir -ErrorAction Stop | Out-Null
+    if ($DeviceTests) {
+        Get-Command adb -ErrorAction Stop | Out-Null
+        Assert-OfflineEmulator
+        $env:ANDROID_SERIAL = $Serial
+    }
+    Run-Step '01-source-diff' 'git' @('diff','--check','68c91e5...HEAD')
+    Run-Step '02-static-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root)
+    Run-Step '03-policy-audit-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_compliance_audit.py','-v')
+    $wrapper = Join-Path $root 'gradlew.bat'
+    Run-Step '04-debug-unit' $wrapper @(':app:testDebugUnitTest','--rerun-tasks','--console=plain')
+    Run-Step '05-release-unit' $wrapper @(':app:testReleaseUnitTest','--rerun-tasks','--console=plain')
+    Run-Step '06-lint' $wrapper @(':app:lintDebug',':app:lintRelease','--console=plain')
+    Run-Step '07-build' $wrapper @(':app:assembleRelease',':app:assembleDebugAndroidTest','--console=plain')
+    Run-Step '08-dependencies' $wrapper @(':app:dependencies','--configuration','releaseRuntimeClasspath','--console=plain')
+
+    # Store only hashes of local build reports, not signing materials or credentials.
+    $artifacts = @()
+    foreach ($dir in @('app\build\outputs\apk','app\build\outputs\mapping\release','app\build\test-results','app\build\reports\lint-results-release.xml')) {
+        if (Test-Path $dir) {
+            $artifacts += @(Get-ChildItem $dir -File -Recurse | Where-Object {
+                $_.Extension -in @('.apk','.xml') -or $_.Name -eq 'mapping.txt'
+            } | ForEach-Object {
+                [ordered]@{ path = $_.FullName.Substring($root.Length+1); sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+            })
+        }
+    }
+    $artifacts | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $reportDir 'build-hashes.json') -Encoding UTF8
+
+    if ($DeviceTests) {
+        Assert-OfflineEmulator
+        $prefix = 'com.diegoluan.stackfactory.'
+        Run-Step '09-device-preflight' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + $prefix + 'ComplianceDevicePreflightTest'))
+        Assert-OfflineEmulator
+        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest') | ForEach-Object { $prefix + $_ }
+        Run-Step '10-device-regression' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + ($classes -join ',')))
+    }
+    $finalHead = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $finalHead -ne $head) { throw 'Git HEAD changed during validation.' }
+    $dirty = @(& git status --porcelain)
+    if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Working tree changed during validation.' }
+    $exitCode = 0
+} catch {
+    $failure = $_.Exception.Message
+    Write-Host $failure -ForegroundColor Red
+} finally {
+    if ($reportDir) {
+        $summary = [ordered]@{
+            schema = 1
+            commit = $head
+            branch = $branch
+            completed_utc = [DateTime]::UtcNow.ToString('o')
+            automated_checks = if ($exitCode -ne 0) { 'FAILED' } elseif ($DeviceTests) { 'LOCAL_AND_SELECTED_DEVICE_PASSED' } else { 'LOCAL_ONLY_PASSED' }
+            device_tests_requested = [bool]$DeviceTests
+            release_status = 'BLOCKED_PENDING_MANUAL_ACCEPTANCE'
+            failure = $failure
+            steps = @($steps.ToArray())
+        }
+        $summary | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $reportDir 'summary.json') -Encoding UTF8
+        Write-Host "Report: $(Join-Path $reportDir 'summary.json')"
+        Write-Host 'Release remains BLOCKED pending manual acceptance. No AAB generated or uploaded.' -ForegroundColor Yellow
+    }
+    $env:ANDROID_SERIAL = $previousSerial
+    Pop-Location
+}
+exit $exitCode
