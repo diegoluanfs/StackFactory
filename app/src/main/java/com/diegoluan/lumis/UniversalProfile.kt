@@ -88,7 +88,7 @@ fun UniversalAvatar(auth: FirebaseAuth, onExistingLogin: () -> Unit, modifier: M
                         Button(onClick={revision?.let{r->perform({client.equip(r,id,view["displayName"] as? String ?: "Player")})}},enabled=!busy&&revision!=null&&id in items){Text(id + if(id==avatar) " ✓" else if(id !in items) " · bloqueado" else "")}
                     }
                 }
-                if(activity!=null) {
+                if(activity!=null && BillingReleasePolicy.approved(activity)) {
                     val products = (view["products"] as? List<*>)?.mapNotNull { it as? Map<*,*> }.orEmpty()
                     products.forEach { p ->
                         val sku=p["sku"] as? String; val item=p["item"] as? String

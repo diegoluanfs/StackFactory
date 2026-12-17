@@ -4,6 +4,7 @@ import android.app.Activity
 import com.android.billingclient.api.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -21,15 +22,27 @@ class LumisBilling(private val activity: Activity, private val account: LumisCli
     }
     private fun create(listener: PurchasesUpdatedListener) = BillingClient.newBuilder(activity)
         .setListener(listener).enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()).build()
-    private fun allowed(view: Map<String,Any?>): Map<String,String> = (view["products"] as? List<*>)?.mapNotNull {
-        val row=it as? Map<*,*> ?: return@mapNotNull null
-        val sku=row["sku"] as? String ?: return@mapNotNull null
-        val item=row["item"] as? String ?: return@mapNotNull null
-        sku to item
-    }?.toMap().orEmpty()
-    suspend fun buy(sku: String): Map<String,Any?> {
+    private fun allowed(view: Map<String, Any?>): Map<String, String> = PurchasePolicy.catalog(view["products"])
+
+    private fun Purchase.proof() = PurchaseProof(
+        products.toList(), purchaseToken, purchaseState == Purchase.PurchaseState.PURCHASED,
+        accountIdentifiers?.obfuscatedAccountId, quantity
+    )
+
+    private suspend fun <T> exclusive(block: suspend () -> T): T {
+        check(BillingReleasePolicy.approved(activity)) { "Purchases unavailable" }
+        check(operationLock.tryLock()) { "Purchase operation already running" }
+        try { return block() } finally { operationLock.unlock() }
+    }
+
+    private companion object {
+        val operationLock = Mutex()
+    }
+
+    suspend fun buy(sku: String): Map<String,Any?> = exclusive {
         val uid=requireNotNull(account.uid)
-        val view=account.join(); val item=requireNotNull(allowed(view)[sku]) { "Product not available" }
+        val owner=account.obfuscatedAccountId(uid)
+        val view=account.join(uid); val item=requireNotNull(allowed(view)[sku]) { "Product not available" }
         check(item !in (view["items"] as? List<*>).orEmpty()) { "Already owned" }
         val callback=CompletableDeferred<Pair<BillingResult,List<Purchase>?>>()
         val client=create(PurchasesUpdatedListener { r,p -> callback.complete(r to p) })
@@ -42,24 +55,30 @@ class LumisBilling(private val activity: Activity, private val account: LumisCli
                 }
             } }
             // Only single permanent purchase offers are supported. Do not choose a rental or offer silently.
+            check(detail.productId == sku && detail.productType == BillingClient.ProductType.INAPP)
             val offer=requireNotNull(detail.oneTimePurchaseOfferDetailsList?.singleOrNull()) { "Configure one purchase offer" }
+            check(offer.rentalDetails == null) { "Rental offers are not supported" }
             check(account.uid==uid)
             val offerToken = requireNotNull(offer.offerToken?.takeIf { it.isNotBlank() }) {
                 "Purchase offer token unavailable"
             }
             val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
                 .setProductDetails(detail).setOfferToken(offerToken).build()
-            checkOk(client.launchBillingFlow(activity,BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(productParams)).setObfuscatedAccountId(account.obfuscatedAccountId()).build()))
+            checkOk(client.launchBillingFlow(activity,BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(productParams)).setObfuscatedAccountId(owner).build()))
             val (r,purchases)=withTimeout(300_000){callback.await()};checkOk(r)
             check(account.uid==uid)
-            val purchase=requireNotNull(purchases?.singleOrNull { sku in it.products }) { "No matching purchase" }
-            check(purchase.purchaseState==Purchase.PurchaseState.PURCHASED) { "Purchase pending; restore later" }
-            return account.verifyPurchase(sku,purchase.purchaseToken)
+            val proof=requireNotNull(PurchasePolicy.restorable(purchases.orEmpty().map { it.proof() }, owner, setOf(sku)).singleOrNull()) {
+                "Purchase pending or account/product mismatch; contact support if charged"
+            }
+            // No local grant, consume or acknowledgement. Backend owns verification and entitlement.
+            account.verifyPurchase(sku,proof.token,uid)
         } finally {client.endConnection()}
     }
-    suspend fun restore(): Map<String,Any?> {
-        val uid=requireNotNull(account.uid);var view=account.join();val products=allowed(view)
-        if(products.isEmpty())return view
+    suspend fun restore(): Map<String,Any?> = exclusive {
+        val uid=requireNotNull(account.uid)
+        val owner=account.obfuscatedAccountId(uid)
+        var view=account.join(uid);val products=allowed(view)
+        if(products.isEmpty())return@exclusive view
         val client=create(PurchasesUpdatedListener { _,_ -> })
         try {
             connect(client)
@@ -68,12 +87,12 @@ class LumisBilling(private val activity: Activity, private val account: LumisCli
                     if(c.isActive){if(r.responseCode==BillingClient.BillingResponseCode.OK)c.resume(p) else c.resumeWithException(IllegalStateException("Restore unavailable"))}
                 }
             }}
-            for(p in purchases){
+            for(proof in PurchasePolicy.restorable(purchases.map { it.proof() }, owner, products.keys)){
                 check(account.uid==uid)
-                if(p.purchaseState!=Purchase.PurchaseState.PURCHASED||p.accountIdentifiers?.obfuscatedAccountId!=account.obfuscatedAccountId())continue
-                for(sku in p.products.filter{it in products})view=account.verifyPurchase(sku,p.purchaseToken)
+                view=account.verifyPurchase(proof.products.single(),proof.token,uid)
             }
-            return view
+            check(account.uid==uid)
+            view
         }finally{client.endConnection()}
     }
 }

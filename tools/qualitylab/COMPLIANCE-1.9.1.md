@@ -10,6 +10,7 @@ No AAB generated and no version code changed by this patch.
 - Instrumented UI regression cases for login and privacy.
 - Temporary uniform advertising hold (`sf_ads_compliance_approved=false`) in this candidate: no explicit UMP initialization, banner, interstitial or rewarded requests. Not a guarantee of zero SDK startup traffic; verify merged manifest and actual network behavior. No production release or monetization configuration changed.
 - Per-UID pending telemetry deletion queue, safe legacy migration without guessing an owner, owner checks and batched Firestore deletes. Unit tests added. This is not full account deletion; in-flight network writes and Firestore security rules require integration validation.
+- Billing remains read-only/unavailable in the candidate; a uniform release hold prevents new buy/restore operations. Local purchase validation checks account, SKU, state, quantity, catalog and duplicate token callbacks. Client sends an expected UID through verification calls; backend must independently enforce ownership, idempotency and acknowledgement. See COMMERCE-ACCEPTANCE.md.
 
 ## Release blockers and owner actions
 1. Actual audience: obtain rejection details and inspect real APK screenshots/video (splash, menu, gameplay, avatar, wallet, ads, store default and custom listings in every language). Compare real design and marketing to declared age ranges. If genuinely child-directed or mixed, declare children and comply with Families; do not use visual changes or age gate to conceal actual targeting. Keep release blocked until documented.

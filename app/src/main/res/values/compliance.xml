@@ -3,4 +3,6 @@
     <!-- Release hold: only change after audience, SDK, privacy and ad review.
          Same behavior for all accounts, devices and reviewers. -->
     <bool name="sf_ads_compliance_approved">false</bool>
+    <!-- No new paid operations until backend and internal-track acceptance pass. -->
+    <bool name="sf_billing_compliance_approved">false</bool>
 </resources>

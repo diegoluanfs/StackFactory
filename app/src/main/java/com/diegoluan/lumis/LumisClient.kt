@@ -37,16 +37,22 @@ class LumisClient(private val auth: FirebaseAuth, private val app: String, fireb
         auth.signOut()
         runCatching { CredentialManager.create(activity).clearCredentialState(ClearCredentialStateRequest()) }
     }
-    suspend fun join() = call("lumisJoin", emptyMap())
+    suspend fun join(expectedUid: String = requireNotNull(uid)) = call("lumisJoin", emptyMap(), expectedUid)
     suspend fun equip(revision: Long, avatarId: String, displayName: String) =
         call("lumisEquip", mapOf("revision" to revision, "avatarId" to avatarId, "displayName" to displayName))
-    suspend fun verifyPurchase(sku: String, token: String) = call("lumisVerifyPurchase", mapOf("sku" to sku, "token" to token))
+    suspend fun verifyPurchase(sku: String, token: String, expectedUid: String) =
+        call("lumisVerifyPurchase", mapOf("sku" to sku, "token" to token), expectedUid)
     suspend fun requestDeletion(scope: String) = call("lumisRequestDeletion", mapOf("scope" to scope))
-    fun obfuscatedAccountId(): String = MessageDigest.getInstance("SHA-256").digest(requireNotNull(uid).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
-    private suspend fun call(name: String, data: Map<String, Any?>): Map<String, Any?> {
+    fun obfuscatedAccountId(expectedUid: String = requireNotNull(uid)): String {
+        check(uid == expectedUid) { "Account changed" }
+        return MessageDigest.getInstance("SHA-256").digest(expectedUid.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+    private suspend fun call(name: String, data: Map<String, Any?>, expectedUid: String = requireNotNull(uid)): Map<String, Any?> {
         val before = requireNotNull(uid) { "Sign in first" }
+        check(before == expectedUid) { "Account changed before request" }
         val callable = functions.getHttpsCallable(name)
         val reference = if (name == "lumisJoin") callable.withTimeout(10L, java.util.concurrent.TimeUnit.SECONDS) else callable
+        check(uid == expectedUid) { "Account changed before request" }
         val result = reference.call(data + ("app" to app)).await().data
         check(uid == before) { "Account changed during request" }
         @Suppress("UNCHECKED_CAST")
