@@ -103,6 +103,7 @@ import com.diegoluan.stackfactory.account.AccountDeletionDialog
 import com.diegoluan.stackfactory.account.PrivacyCenterButton
 import com.diegoluan.stackfactory.auth.StackAuthController
 import com.diegoluan.stackfactory.auth.StackAuthGate
+import com.diegoluan.stackfactory.telemetry.StatisticsConsentDialog
 import com.diegoluan.stackfactory.cloud.PlayerProgressCloud
 import com.diegoluan.stackfactory.playgames.PlayGamesController
 import com.diegoluan.stackfactory.daily.DailyMission
@@ -129,7 +130,9 @@ private inline fun optionalOperation(name: String, block: () -> Unit) {
     }
 }
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    // Only the non-exported debug instrumentation activity overrides this.
+    protected open fun isIsolatedGameplayLab(): Boolean = false
     private var controllersReady by mutableStateOf(false)
     private var preloadStage by mutableStateOf(0)
     private var preloadEnabled = false
@@ -217,7 +220,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (controllersReady) {
-                    StackAuthGate(stackAuthController) {
+                    val gameContent: @Composable () -> Unit = {
                         key(stackAuthController.user?.uid) {
                         StackFactoryApp(
                             authController = stackAuthController,
@@ -233,6 +236,9 @@ class MainActivity : ComponentActivity() {
                         )
                         }
                     }
+                    if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                        isIsolatedGameplayLab()) gameContent()
+                    else StackAuthGate(stackAuthController, content = gameContent)
                 } else {
                     if (preloadEnabled) {
                         com.diegoluan.stackfactory.game.PreloadScreen(preloadStage)
@@ -522,6 +528,7 @@ private fun StackFactoryApp(
     // Backup and high-score recovery run in the background; the player is
     // never asked to start or monitor cloud synchronization manually.
     LaunchedEffect(signedUid) {
+        optionalOperation("authenticated telemetry foreground") { StackTelemetry.onForeground(context) }
         optionalOperation("resume account telemetry deletion") { StackTelemetry.onIdentityAvailable(context) }
         signedUid?.let { uid -> optionalOperation("authenticated referral") { com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, uid) } }
         signedUid?.let { uid ->
@@ -552,6 +559,7 @@ private fun StackFactoryApp(
     var avatarOpen by remember { mutableStateOf(false) }
     var telemetryEnabled by remember(audienceBand) { mutableStateOf(StackTelemetry.isEnabled(context)) }
     val telemetryCollectionApproved = StackTelemetry.isCollectionApproved(context)
+    var statisticsOffer by remember(audienceBand) { mutableStateOf(StackTelemetry.shouldOfferConsent(context)) }
     var telemetryStoredOptIn by remember(audienceBand) { mutableStateOf(StackTelemetry.hasStoredOptIn(context)) }
     var musicEnabled by remember { mutableStateOf(audioController.musicEnabled) }
     var effectsEnabled by remember { mutableStateOf(audioController.effectsEnabled) }
@@ -688,7 +696,7 @@ private fun StackFactoryApp(
             accountLabel = when {
                 authController.user?.isAnonymous == true -> "Visitante • dados locais preservados"
                 authController.user != null -> authController.user?.email ?: "Conta Google conectada"
-                else -> "Modo offline • sem backup"
+                else -> "Conta não conectada"
             },
             accountBusy = authController.busy,
             accountError = authController.error,
@@ -720,7 +728,10 @@ private fun StackFactoryApp(
             telemetryStoredOptIn = telemetryStoredOptIn,
             onTelemetryToggle = {
                 val requested = telemetryCollectionApproved && !telemetryEnabled
-                optionalOperation("telemetry preference") { StackTelemetry.setEnabled(context, requested) }
+                optionalOperation("telemetry preference") {
+                    if (telemetryCollectionApproved) StackTelemetry.recordConsentChoice(context, requested)
+                    else StackTelemetry.setEnabled(context, false)
+                }
                 telemetryEnabled = StackTelemetry.isEnabled(context)
                 telemetryStoredOptIn = StackTelemetry.hasStoredOptIn(context)
             },
@@ -740,11 +751,19 @@ private fun StackFactoryApp(
             }
         )
     }
+    if (statisticsOffer && telemetryCollectionApproved) {
+        StatisticsConsentDialog { enabled ->
+            optionalOperation("statistics consent") { StackTelemetry.recordConsentChoice(context, enabled) }
+            telemetryEnabled = StackTelemetry.isEnabled(context)
+            telemetryStoredOptIn = StackTelemetry.hasStoredOptIn(context)
+            statisticsOffer = false
+        }
+    }
 }
 
 @Composable
 fun StartScreen(
-    accountLabel: String = "Modo offline",
+    accountLabel: String = "Conta não conectada",
     accountBusy: Boolean = false,
     accountError: String? = null,
     accountCollision: Boolean = false,
@@ -1146,7 +1165,7 @@ fun StartScreen(
                             }
                         )
                     } else {
-                        Text("Estatísticas opcionais indisponíveis para este perfil. O progresso e o jogo offline são independentes.",
+                        Text("Estatísticas opcionais indisponíveis para este perfil. O progresso do jogo é independente.",
                             color = Color(0xFFBAC8DB), fontSize = 12.sp,
                             modifier = Modifier.padding(vertical = 8.dp))
                         if (telemetryStoredOptIn) {

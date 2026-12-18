@@ -20,7 +20,7 @@ Inspect the deployed Firebase project and Lumis Core schema first. Client code i
 - Confirm removal via independent read-back, revoke sessions as appropriate, record result, communicate completion or any remaining legally required retention. Retain only necessary request evidence.
 
 ## Acceptance cases
-- Anonymous visitor and Google/email disposable account.
+- Legacy anonymous profile (migration only) and disposable Google/email account.
 - Same request submitted twice; network error; owner mismatch.
 - Full account versus game-only request; no unintended deletion of other game or user.
 - Attempt to read/write another UID denied by deployed rules.

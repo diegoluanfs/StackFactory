@@ -73,7 +73,7 @@ class AccountFirebaseEmulatorTest {
         } finally { context.deleteDatabase(name) }
     }
     @Test fun visitorLinkKeepsUidAndReloginRestoresIt() = isolated { auth ->
-        val guest = requireNotNull(wait(StackAuthSession.guest(auth)).user)
+        val guest = requireNotNull(wait(auth.signInAnonymously()).user)
         assertTrue(guest.isAnonymous)
         val uid = guest.uid
         val subject = "sf-${UUID.randomUUID()}"
@@ -86,7 +86,7 @@ class AccountFirebaseEmulatorTest {
         val subject = "sf-${UUID.randomUUID()}"
         val original = requireNotNull(wait(StackAuthSession.authenticate(auth, mockGoogle(subject))).user).uid
         StackAuthSession.logout(auth)
-        val guest = requireNotNull(wait(StackAuthSession.guest(auth)).user).uid
+        val guest = requireNotNull(wait(auth.signInAnonymously()).user).uid
         assertNotEquals(original, guest)
         try {
             wait(StackAuthSession.authenticate(auth, mockGoogle(subject)))
@@ -98,4 +98,23 @@ class AccountFirebaseEmulatorTest {
         assertEquals(original, wait(StackAuthSession.enterExisting(auth, mockGoogle(subject))).user?.uid)
         StackAuthSession.logout(auth); assertNull(auth.currentUser)
     }
+    @Test fun registeredEmailCanReloginAndGuestCannotPlay() = isolated { auth ->
+        assertFalse(StackAuthSession.canPlay(auth.currentUser))
+        val email = "sf-${UUID.randomUUID()}@example.invalid"
+        val password = "synthetic-password-123"
+        val registered = requireNotNull(wait(StackAuthSession.registerEmail(auth, email, password)).user)
+        assertTrue(StackAuthSession.canPlay(registered))
+        val uid = registered.uid
+        auth.signOut()
+        assertFalse(StackAuthSession.canPlay(auth.currentUser))
+        assertEquals(uid, wait(auth.signInWithEmailAndPassword(email, password)).user?.uid)
+        auth.signOut()
+        val legacy = requireNotNull(wait(auth.signInAnonymously()).user)
+        assertFalse(StackAuthSession.canPlay(legacy))
+        val legacyUid = legacy.uid
+        val linked = requireNotNull(wait(StackAuthSession.registerEmail(auth, "sf-${UUID.randomUUID()}@example.invalid", password)).user)
+        assertEquals(legacyUid, linked.uid)
+        assertTrue(StackAuthSession.canPlay(linked))
+    }
+
 }

@@ -28,7 +28,7 @@ Com AVD dedicado, sem contas/dados reais, habilite internet. Use:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\VALIDAR-ADMOB-ANALYTICS.ps1 -Serial emulator-5554 -DedicatedTestEmulator
 ```
 
-No aplicativo use data de teste, modo offline (sem conta Firebase), opte por estatísticas nas preferências e jogue. DebugView deve mostrar `sf_session_open`, `sf_session_close`, `sf_game_started`, `sf_score_checkpoint`, `sf_medal_reached`, `sf_game_finished`, `sf_game_abandoned`, `sf_game_revived`, `sf_skill_selected`, `sf_lumis_earned`, `sf_ad_status` conforme os eventos realmente ocorrerem. `game_interrupted` é legado de retomada. `sf_ad_status` informa formato, ação e test_event; não duplica ad_impression/receita automática. Use DebugView para confirmar entrega, não só log local. Desative estatísticas: novos eventos próprios devem parar. O log local de coleta é uma solicitação ao SDK, não confirmação de transporte. A execução não usa unidade comercial; em outros testes use EXECUTAR-INTEGRACOES.ps1.
+No aplicativo use data de teste, entre com uma conta Firebase de teste autorizada, aceite estatísticas na primeira tela (ou nas preferências) e jogue. DebugView deve mostrar `sf_session_open`, `sf_session_close`, `sf_game_started`, `sf_score_checkpoint`, `sf_medal_reached`, `sf_game_finished`, `sf_game_abandoned`, `sf_game_revived`, `sf_skill_selected`, `sf_lumis_earned`, `sf_ad_status` conforme os eventos realmente ocorrerem. `game_interrupted` é legado de retomada. `sf_ad_status` informa formato, ação e test_event; não duplica ad_impression/receita automática. Use DebugView para confirmar entrega, não só log local. Desative estatísticas: novos eventos próprios devem parar. O log local de coleta é uma solicitação ao SDK, não confirmação de transporte. A execução não usa unidade comercial; em outros testes use EXECUTAR-INTEGRACOES.ps1.
 
 ## Console e artefato
 
@@ -38,3 +38,6 @@ No aplicativo use data de teste, modo offline (sem conta Firebase), opte por est
 4. Confira a chave e gere AAB assinado pelo Android Studio somente com testes locais satisfatórios; mapping precisa ser do mesmo build. Uma trilha de teste aprovada com dispositivo de teste AdMob pode validar as unidades comerciais configuradas, sem clicar em anúncios reais. Só publicar produção após aceite externo.
 
 Referências: https://developers.google.com/admob/android/test-ads ; https://developers.google.com/admob/android/privacy ; https://firebase.google.com/docs/analytics/debugview ; https://support.google.com/googleplay/android-developer/answer/9867159
+
+
+A edição de produção e o launcher de debug exigem uma conta autenticada. Apenas os benchmarks instrumentados do motor usam `GameplayLabActivity`, presente exclusivamente no manifesto debug, não exportada, em emulador isolado offline e sem conta Firebase. O teste de Auth emulador valida cadastro por e-mail e conversão de perfil anônimo legado; não cria contas reais. Para validação online, habilite Email/Password e Google no Firebase Authentication e confirme SHA-1/SHA-256 e OAuth para as assinaturas usadas.

@@ -1,14 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
-from compliance_audit import audit, manifest_checks, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, ANDROID
+from compliance_audit import audit, manifest_checks, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, GAMEPLAY_LAB, ANDROID
 import xml.etree.ElementTree as ET
 
 NS = 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"'
 REMOVALS = ''.join(f'<uses-permission android:name="{key}" tools:node="remove"/>' for key in TRACKING_PERMISSIONS)
 META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for key in DEFAULTS)
 MANIFEST = f'<manifest {NS}>{REMOVALS}<application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
-DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/></application></manifest>'
+DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
 GRADLE = 'versionCode = 11\nversionName = "1.9.1"\nisMinifyEnabled = true\nisShrinkResources = true\n'
 
@@ -84,6 +84,19 @@ class ComplianceAuditTest(unittest.TestCase):
     def test_deletion_owner_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryDeleteWorker.kt", "")
         self.assertFalse(dict(audit(self.root))["stackfactory/telemetry/TelemetryDeleteWorker.kt"])
+
+    def test_guest_bypass_detected(self):
+        path = 'stackfactory/auth/StackAuthScreen.kt'
+        self.write('app/src/main/java/com/diegoluan/' + path, ' '.join(TOKEN_CHECKS[path]) + ' sf_login_offline')
+        self.assertFalse(dict(audit(self.root))['no guest or offline authentication bypass'])
+
+    def test_gameplay_lab_export_rejected(self):
+        self.write('app/src/debug/AndroidManifest.xml', DEBUG.replace('exported="false"', 'exported="true"'))
+        self.assertFalse(dict(audit(self.root))['gameplay lab debug only and non-exported'])
+
+    def test_gameplay_lab_in_release_rejected(self):
+        self.write('app/src/main/AndroidManifest.xml', MANIFEST.replace('</application>', '<activity android:name="' + GAMEPLAY_LAB + '"/></application>'))
+        self.assertFalse(dict(audit(self.root))['no gameplay lab in release'])
 
     def test_merged_permission_detected(self):
         merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="11" android:versionName="1.9.1" ')

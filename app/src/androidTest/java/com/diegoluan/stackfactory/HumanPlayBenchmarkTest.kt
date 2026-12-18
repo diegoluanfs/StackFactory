@@ -72,7 +72,7 @@ class HumanPlayBenchmarkTest {
         // Do not dump other apps, account details or screenshots. Only known game labels.
         val knownLabels = cards + listOf("JOGAR", "PONTOS", "RECORDE", "Toque na tela para posicionar o bloco",
             "Fim de jogo", "JOGAR NOVAMENTE", "VOLTAR AO MENU", "CONTINUAR", "JOGO PAUSADO",
-            "Escolha uma habilidade gratuita", "Continuar offline, sem backup", "Ⅱ", "▶", "↻")
+            "Escolha uma habilidade gratuita", "Ⅱ", "▶", "↻")
         visible.take(80).forEach { node ->
             val labels = knownLabels.filter { node.text.contains(it) }.joinToString("|")
             status("NODE labels=$labels blank=${node.text.isBlank()} clickable=${node.clickable} enabled=${node.enabled} bounds=${node.bounds.toShortString()}")
@@ -120,11 +120,11 @@ class HumanPlayBenchmarkTest {
             requireOffline()
             val ns = nodes()
             ns.exact("JOGAR")?.let { return }
-            ns.exact("Continuar offline, sem backup")?.let { tap(it, rng) }
+
             SystemClock.sleep(350)
         }
         describeScreen("menu_not_found")
-        error("Main menu unavailable. Open StackFactory once in offline mode and resolve notification/consent dialogs manually.")
+        error("Main menu unavailable. Use the isolated debug gameplay activity and resolve notification dialogs.")
     }
     private fun snapshot(name: String) {
         val graphics = shell("dumpsys gfxinfo $pkg")
@@ -144,7 +144,7 @@ class HumanPlayBenchmarkTest {
         requireOffline()
         check(shell("getprop ro.kernel.qemu").trim() == "1") { "Only a dedicated emulator is allowed." }
         status("START seconds=$seconds seed=$seed")
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(GameplayLabActivity::class.java).use {
             waitMenu(rng)
             shell("dumpsys gfxinfo $pkg reset")
             SystemClock.sleep(5_000)

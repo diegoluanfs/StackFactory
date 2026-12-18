@@ -10,6 +10,7 @@ TOOLS = "{http://schemas.android.com/tools}"
 ADS_APP = "ca-app-pub-9294489692358309~6827038818"
 DEMO_APP = "ca-app-pub-3940256099942544~3347511713"
 LAB = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
+GAMEPLAY_LAB = "com.diegoluan.stackfactory.GameplayLabActivity"
 TRACKING_PERMISSIONS = (
     "com.google.android.gms.permission.AD_ID",
     "android.permission.ACCESS_ADSERVICES_AD_ID",
@@ -39,13 +40,16 @@ TOKEN_CHECKS = {
         "ca-app-pub-9294489692358309/6331035166"),
     "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "AudienceDialog",
         "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
-        "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)"),
+        "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
+        "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog"),
     "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
-    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
+    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g"),
+    "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)"),
+    "stackfactory/telemetry/StatisticsConsentDialog.kt": ("onChoice(true)", "onChoice(false)"),
     "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
     "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect",
         "enabled && !isCollectionApproved(app)", "AudienceStore.permitsOptionalRemote(context)",
-        "telemetry_opt_in_v3", "KEY_PREVIOUS_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.firebase(context)",
+        "telemetry_opt_in_v3", "shouldOfferConsent", "recordConsentChoice", "KEY_PREVIOUS_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.firebase(context)",
         "ANALYTICS_STORAGE", "AD_STORAGE to FirebaseAnalytics.ConsentStatus.DENIED", "AD_USER_DATA to FirebaseAnalytics.ConsentStatus.DENIED",
         "AD_PERSONALIZATION to FirebaseAnalytics.ConsentStatus.DENIED", "setAnalyticsCollectionEnabled(true)",
         'logEvent("sf_ad_status"', "logEvent(type, params)", "FirebaseCrashlytics"),
@@ -71,6 +75,7 @@ def manifest_checks(manifest, merged=False):
     checks.append((prefix + "startup privacy application", app.get(ANDROID + "name") in
                    (".StackFactoryApplication", "com.diegoluan.stackfactory.StackFactoryApplication")))
     checks.append((prefix + "no purchase lab in release", not any(n.get(ANDROID + "name") == LAB for n in app.findall("activity"))))
+    checks.append((prefix + "no gameplay lab in release", not any(n.get(ANDROID + "name") == GAMEPLAY_LAB for n in app.findall("activity"))))
     permissions = manifest.findall("uses-permission")
     names = {n.get(ANDROID + "name") for n in permissions}
     for key in TRACKING_PERMISSIONS:
@@ -100,6 +105,7 @@ def audit(root, merged_release_manifest=None):
     checks.append(("debug manifest uses official demo AdMob app ID", len(demo_id) == 1 and
                    demo_id[0].get(ANDROID + "value") == DEMO_APP and demo_id[0].get(TOOLS + "replace") == "android:value"))
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
+    checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
     checks.append(("version 1.9.1 code 11", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["11"] and
                    re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.1"]))
@@ -110,6 +116,10 @@ def audit(root, merged_release_manifest=None):
         path = base / relative
         content = path.read_text(encoding="utf-8") if path.is_file() else ""
         checks.append((relative, all(token in content for token in tokens)))
+    auth_screen = (base / "stackfactory/auth/StackAuthScreen.kt").read_text(encoding="utf-8")
+    auth_controller = (base / "stackfactory/auth/StackAuthController.kt").read_text(encoding="utf-8")
+    forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")
+    checks.append(("no guest or offline authentication bypass", not any(token in auth_screen + auth_controller for token in forbidden)))
     if merged_release_manifest:
         checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
     return checks

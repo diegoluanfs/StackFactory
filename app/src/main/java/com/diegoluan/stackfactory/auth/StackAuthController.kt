@@ -1,7 +1,6 @@
 package com.diegoluan.stackfactory.auth
 
-import androidx.core.content.edit
-import android.content.Context
+import android.util.Patterns
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.credentials.ClearCredentialStateRequest
@@ -20,6 +19,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingExcept
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -35,18 +35,19 @@ import kotlinx.coroutines.launch
  */
 class StackAuthController(private val activity: ComponentActivity) {
     private val credentialManager by lazy { CredentialManager.create(activity) }
-    private val uiPrefs = activity.getSharedPreferences("sf_auth_ui_v1", Context.MODE_PRIVATE)
     private val auth: FirebaseAuth? = try {
         if (FirebaseApp.getApps(activity).isNotEmpty()) FirebaseAuth.getInstance() else null
     } catch (error: Exception) {
-        Log.w("StackAuth", "Firebase unavailable; offline mode preserved", error)
+        Log.w("StackAuth", "Firebase unavailable; authentication required", error)
         null
     }
     private val firebaseReady = auth != null
 
     var user: FirebaseUser? by mutableStateOf(auth?.currentUser)
         private set
-    var offlineEnabled by mutableStateOf(uiPrefs.getBoolean("continue_offline", false))
+    var hasAccount by mutableStateOf(StackAuthSession.canPlay(auth?.currentUser))
+        private set
+    var notice by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
         private set
@@ -56,11 +57,16 @@ class StackAuthController(private val activity: ComponentActivity) {
         private set
     private var pendingExistingCredential: AuthCredential? = null
 
-    private val authStateListener = FirebaseAuth.AuthStateListener { current -> user = current.currentUser }
+    private val authStateListener = FirebaseAuth.AuthStateListener { current -> publishUser(current.currentUser) }
+
+    private fun publishUser(current: FirebaseUser?) {
+        user = current
+        hasAccount = StackAuthSession.canPlay(current)
+    }
 
     init {
         if (!firebaseReady) {
-            error = "Login indisponível no momento. Você pode continuar offline."
+            error = "Login indisponível no momento. Confira a conexão e tente novamente."
         }
         auth?.addAuthStateListener(authStateListener)
     }
@@ -69,38 +75,15 @@ class StackAuthController(private val activity: ComponentActivity) {
         auth?.removeAuthStateListener(authStateListener)
     }
 
-    fun useOfflineMode() {
-        error = null
-        offlineEnabled = true
-        uiPrefs.edit { putBoolean("continue_offline", true) }
-    }
-
     fun showLogin() {
-        offlineEnabled = false
-        uiPrefs.edit { putBoolean("continue_offline", false) }
         error = null
-    }
-
-    fun signInAsGuest() {
-        val service = auth ?: return showError("Firebase não está disponível.")
-        if (busy) return
-        error = null
-        busy = true
-        if (service.currentUser != null) {
-            user = service.currentUser
-            busy = false
-            return
-        }
-        StackAuthSession.guest(service).addOnCompleteListener(activity) { task ->
-            busy = false
-            if (task.isSuccessful) user = task.result?.user
-            else showError("Não foi possível criar o perfil de visitante. Confira a conexão e o provedor Anônimo no Firebase.")
-        }
+        notice = null
     }
 
     fun signInWithGoogle() {
         val service = auth ?: return showError("Firebase não está disponível.")
-        if (busy) return
+        if (busy || hasAccount) return
+        notice = null
         accountCollision = false
         pendingExistingCredential = null
         error = null
@@ -133,14 +116,15 @@ class StackAuthController(private val activity: ComponentActivity) {
                 }
                 val idToken = GoogleIdTokenCredential.createFrom(selected.data).idToken
                 val googleCredential = GoogleAuthProvider.getCredential(idToken, null)
+                if (service.currentUser == null) StackTelemetry.prepareForAccountChange(activity)
                 val result = StackAuthSession.authenticate(service, googleCredential)
                 result.addOnCompleteListener(activity) { task ->
                     busy = false
                     if (task.isSuccessful) {
-                        user = task.result?.user
+                        publishUser(task.result?.user)
                         error = null
-                    } else if (task.exception is FirebaseAuthUserCollisionException ||
-                        task.exception?.javaClass?.simpleName?.contains("Collision") == true
+                    } else if (service.currentUser?.isAnonymous == true &&
+                        task.exception is FirebaseAuthUserCollisionException
                     ) {
                         // O visitante NÃO é substituído silenciosamente pela conta existente.
                         pendingExistingCredential = googleCredential
@@ -148,7 +132,7 @@ class StackAuthController(private val activity: ComponentActivity) {
                         error = "Esta conta Google já possui um perfil. Os dados do visitante não serão combinados automaticamente."
                     } else {
                         Log.w("StackAuth", "Falha no login Google", task.exception)
-                        showError("Falha ao autenticar com Google. Confira o SHA-1 de Debug, o provedor Google e o JSON atualizado.")
+                        showError("Não foi possível entrar com Google. Verifique a conexão ou entre pelo método usado no seu cadastro.")
                     }
                 }
             } catch (cancelled: GetCredentialCancellationException) {
@@ -176,33 +160,81 @@ class StackAuthController(private val activity: ComponentActivity) {
         }
     }
 
-    /** Sign in only to existing Firebase accounts; no special reviewer identity or bypass. */
-    fun signInWithEmail(email: String, password: String) {
-        val service = auth ?: return showError("Firebase não está disponível.")
-        if (busy) return
-        if (service.currentUser != null) {
-            return showError("Saia da conta atual antes de entrar em outra.")
-        }
-        if (email.isBlank() || password.isEmpty()) return showError("Informe e-mail e senha.")
+    private fun validEmail(email: String) = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+
+    private fun beginEmailOperation(): FirebaseAuth? {
+        val service = auth ?: run { showError("Firebase não está disponível."); return null }
+        if (busy || hasAccount || accountCollision) return null
         error = null
-        accountCollision = false
+        notice = null
         pendingExistingCredential = null
+        return service
+    }
+
+    /** Existing account login never creates a new account. */
+    fun signInWithEmail(email: String, password: String) {
+        val service = beginEmailOperation() ?: return
+        if (!validEmail(email) || password.isEmpty()) return showError("Informe e-mail válido e senha.")
+        val address = email.trim()
+        if (service.currentUser?.isAnonymous == true) {
+            pendingExistingCredential = EmailAuthProvider.getCredential(address, password)
+            accountCollision = true
+            error = "Entrar em outra conta não combina os dados do perfil visitante. Para preservar o UID, vincule uma nova conta."
+            return
+        }
         busy = true
         try {
             StackTelemetry.prepareForAccountChange(activity)
-            service.signInWithEmailAndPassword(email.trim(), password)
-                .addOnCompleteListener(activity) { task ->
-                    busy = false
-                    if (task.isSuccessful) {
-                        user = task.result?.user
-                        error = null
-                    } else {
-                        showError("Não foi possível entrar. Confira as credenciais ou a disponibilidade do serviço.")
-                    }
-                }
+            service.signInWithEmailAndPassword(address, password).addOnCompleteListener(activity) { task ->
+                busy = false
+                if (task.isSuccessful) publishUser(task.result?.user)
+                else showError("Não foi possível entrar. Confira as credenciais e a conexão.")
+            }
         } catch (_: Exception) {
             busy = false
             showError("Não foi possível iniciar a autenticação. Tente novamente.")
+        }
+    }
+
+    fun registerWithEmail(email: String, password: String) {
+        val service = beginEmailOperation() ?: return
+        if (!validEmail(email) || password.length < 8) return showError("Informe e-mail válido e senha com pelo menos 8 caracteres.")
+        val address = email.trim()
+        val credential = EmailAuthProvider.getCredential(address, password)
+        busy = true
+        try {
+            if (service.currentUser == null) StackTelemetry.prepareForAccountChange(activity)
+            StackAuthSession.registerEmail(service, address, password).addOnCompleteListener(activity) { task ->
+                busy = false
+                if (task.isSuccessful) {
+                    publishUser(task.result?.user)
+                } else if (service.currentUser?.isAnonymous == true &&
+                    task.exception is FirebaseAuthUserCollisionException) {
+                    pendingExistingCredential = credential
+                    accountCollision = true
+                    error = "Não foi possível vincular este e-mail. Você pode entrar na conta existente sem combinar perfis."
+                } else {
+                    showError("Não foi possível criar a conta. Confira os dados, os requisitos da senha e a conexão; se já tiver conta, entre ou redefina a senha.")
+                }
+            }
+        } catch (_: Exception) {
+            busy = false
+            showError("Não foi possível iniciar o cadastro. Tente novamente.")
+        }
+    }
+
+    fun resetPassword(email: String) {
+        val service = beginEmailOperation() ?: return
+        if (!validEmail(email)) return showError("Informe um e-mail válido.")
+        busy = true
+        try {
+            service.sendPasswordResetEmail(email.trim()).addOnCompleteListener(activity) {
+                busy = false
+                notice = "Se houver uma conta elegível para este e-mail, você receberá instruções para redefinir a senha. Confira a conexão e a caixa de entrada."
+            }
+        } catch (_: Exception) {
+            busy = false
+            showError("Não foi possível enviar a solicitação. Tente novamente.")
         }
     }
 
@@ -219,7 +251,7 @@ class StackAuthController(private val activity: ComponentActivity) {
             if (task.isSuccessful) {
                 pendingExistingCredential = null
                 accountCollision = false
-                user = task.result?.user
+                publishUser(task.result?.user)
                 error = null
             } else {
                 showError("Não foi possível acessar a conta existente. O progresso local foi preservado.")
@@ -237,11 +269,8 @@ class StackAuthController(private val activity: ComponentActivity) {
     fun signOut() {
         StackTelemetry.prepareForAccountChange(activity)
         auth?.let(StackAuthSession::logout)
-        user = null
-        // Return to the game menu; the account icon now says "Iniciar sessão".
-        // This preference affects the UI only; progress and credentials aren't copied.
-        offlineEnabled = true
-        uiPrefs.edit { putBoolean("continue_offline", true) }
+        publishUser(null)
+        notice = null
         pendingExistingCredential = null
         accountCollision = false
         error = null
@@ -255,7 +284,12 @@ class StackAuthController(private val activity: ComponentActivity) {
 
 /** Shared identity operations. No embedded credentials or alternate endpoint in production. */
 internal object StackAuthSession {
-    fun guest(auth: FirebaseAuth) = auth.signInAnonymously()
+    fun canPlay(user: FirebaseUser?): Boolean = user?.isAnonymous == false
+    fun registerEmail(auth: FirebaseAuth, email: String, password: String): com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult> {
+        val existing = auth.currentUser
+        return if (existing?.isAnonymous == true) existing.linkWithCredential(EmailAuthProvider.getCredential(email, password))
+        else auth.createUserWithEmailAndPassword(email, password)
+    }
     fun authenticate(auth: FirebaseAuth, credential: AuthCredential): com.google.android.gms.tasks.Task<com.google.firebase.auth.AuthResult> {
         val existing = auth.currentUser
         return if (existing != null && existing.isAnonymous) existing.linkWithCredential(credential)

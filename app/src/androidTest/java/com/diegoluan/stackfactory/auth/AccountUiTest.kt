@@ -58,31 +58,30 @@ class AccountUiTest {
     @Test fun loginActionsAndBusyState() {
         val busy = mutableStateOf(false)
         val actions = mutableListOf<String>()
-        mount {
-            StackLoginContent(busy.value, null, false,
-                { actions.add("google") }, { actions.add("guest") }, { actions.add("offline") }, {}, {})
+        mount { StackLoginContent(busy.value, null, false, onGoogle = { actions.add("google") }) }
+        node("sf_login_guest").assertDoesNotExist()
+        node("sf_login_offline").assertDoesNotExist()
+        node("sf_login_google").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf("google"), actions); busy.value = true }
+        for (name in listOf("google", "email", "register", "reset")) {
+            node("sf_login_$name").performScrollTo().assertIsNotEnabled()
         }
-        for (name in listOf("google", "guest", "offline")) node("sf_login_$name").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf("google", "guest", "offline"), actions); busy.value = true }
-        for (name in listOf("google", "guest", "offline")) node("sf_login_$name").performScrollTo().assertIsNotEnabled()
         node("sf_login_busy").performScrollTo().assertIsDisplayed()
     }
     @Test fun collisionRequiresExplicitChoice() {
         val actions = mutableListOf<String>()
-        mount { StackLoginContent(false, "Conta existente", true, {}, {}, {},
-            { actions.add("existing") }, { actions.add("keep") }) }
+        mount { StackLoginContent(false, "Conta existente", true,
+            onExisting = { actions.add("existing") }, onCancelCollision = { actions.add("cancel") }) }
         node("sf_login_google").performScrollTo().assertIsNotEnabled()
         node("sf_login_error").performScrollTo().assertIsDisplayed()
-        node("sf_login_keep_guest").performScrollTo().performClick()
+        node("sf_login_cancel_collision").performScrollTo().performClick()
         node("sf_login_existing").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf("keep", "existing"), actions) }
+        compose.runOnIdle { assertEquals(listOf("cancel", "existing"), actions) }
     }
     @Test fun existingEmailLoginIsExplicitAndRequiresBothFields() {
         val actions = mutableListOf<Pair<String, String>>()
-        mount {
-            StackLoginContent(false, null, false, {}, {}, {}, {}, {},
-                onEmail = { email, password -> actions.add(email to password) })
-        }
+        mount { StackLoginContent(false, null, false,
+            onEmail = { email, password -> actions.add(email to password) }) }
         node("sf_login_email").performScrollTo().performClick()
         node("sf_email_submit").assertIsNotEnabled()
         node("sf_email_input").performTextInput("example@example.invalid")
@@ -93,11 +92,55 @@ class AccountUiTest {
         node("sf_password_input").assertDoesNotExist()
     }
 
+    @Test fun signupRequiresValidEmailAndMatchingPassword() {
+        val actions = mutableListOf<Pair<String, String>>()
+        mount { StackLoginContent(false, null, false,
+            onRegister = { email, password -> actions.add(email to password) }) }
+        node("sf_login_register").performScrollTo().performClick()
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_email_input").performTextInput("example@example.invalid")
+        node("sf_password_input").performTextInput("synthetic-password")
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_confirm_password_input").performScrollTo().performTextInput("different-password")
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_confirm_password_input").performTextReplacement("synthetic-password")
+        node("sf_email_submit").assertIsEnabled()
+        node("sf_email_submit").performClick()
+        compose.runOnIdle { assertEquals(listOf("example@example.invalid" to "synthetic-password"), actions) }
+        node("sf_confirm_password_input").assertDoesNotExist()
+    }
+
+    @Test fun recoveryRequiresEmailButNotPassword() {
+        val actions = mutableListOf<String>()
+        mount { StackLoginContent(false, null, false, onReset = { actions.add(it) }) }
+        node("sf_login_reset").performScrollTo().performClick()
+        node("sf_password_input").assertDoesNotExist()
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_email_input").performTextInput("example@example.invalid")
+        node("sf_email_submit").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf("example@example.invalid"), actions) }
+    }
+
     @Test fun privacyCenterAvailableBeforeLogin() {
-        mount { StackLoginContent(false, null, false, {}, {}, {}, {}, {}) }
+        mount { StackLoginContent(false, null, false) }
         node("sf_privacy_center").performScrollTo().performClick()
         node("sf_privacy_policy").assertIsDisplayed()
         node("sf_privacy_delete_web").assertIsDisplayed()
+    }
+
+    @Test fun statisticsChoiceAlwaysExplicit() {
+        val actions = mutableListOf<Boolean>()
+        val open = mutableStateOf(true)
+        mount {
+            if (open.value) com.diegoluan.stackfactory.telemetry.StatisticsConsentDialog {
+                actions.add(it); open.value = false
+            }
+        }
+        compose.runOnIdle { assertTrue(actions.isEmpty()) }
+        node("sf_stats_decline").performClick()
+        compose.runOnIdle { assertEquals(listOf(false), actions); open.value = true }
+        node("sf_stats_accept").performClick()
+        compose.runOnIdle { assertEquals(listOf(false, true), actions) }
     }
 
     @Test fun logoutCancelAndConfirmAreDifferentFromDeletion() {

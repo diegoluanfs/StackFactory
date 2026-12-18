@@ -13,6 +13,6 @@ Stack Factory é um jogo de precisão e estratégia em que cada encaixe conta. O
 - Escolha habilidades ao avançar de nível e adapte sua estratégia à situação da torre.
 - Enfrente missões e acompanhe seus recordes.
 - Personalize o operador com itens cosméticos. Os cosméticos não aumentam a pontuação.
-- Jogue offline sem entrar em uma conta. Recursos vinculados ao perfil ou à rede exigem conexão e, quando aplicável, autenticação.
+- Crie uma conta com e-mail e senha ou entre com Google. O acesso exige conta autenticada; recursos online exigem conexão.
 
 A técnica de empilhamento pode ser consultada no menu. Experimente trajetórias, pratique encaixes consistentes e desenvolva sua própria estratégia.

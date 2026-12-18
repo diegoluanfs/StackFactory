@@ -1,5 +1,6 @@
 package com.diegoluan.stackfactory.auth
 
+import android.util.Patterns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +15,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,7 +63,7 @@ fun StackAuthGate(controller: StackAuthController, content: @Composable () -> Un
     }
     when {
         splash -> StackFactorySplash()
-        controller.user == null && !controller.offlineEnabled -> StackLoginScreen(controller)
+        !controller.hasAccount -> StackLoginScreen(controller)
         else -> content()
     }
 }
@@ -88,23 +92,33 @@ private fun StackFactorySplash() {
 private fun StackLoginScreen(controller: StackAuthController) {
     StackLoginContent(
         busy = controller.busy, error = controller.error, collision = controller.accountCollision,
-        onGoogle = controller::signInWithGoogle, onGuest = controller::signInAsGuest,
-        onOffline = controller::useOfflineMode, onExisting = controller::enterExistingGoogleAccount,
-        onKeepGuest = controller::dismissCollision, onEmail = controller::signInWithEmail
+        notice = controller.notice, legacyGuest = controller.user?.isAnonymous == true,
+        onGoogle = controller::signInWithGoogle,
+        onExisting = controller::enterExistingGoogleAccount,
+        onCancelCollision = controller::dismissCollision,
+        onEmail = controller::signInWithEmail,
+        onRegister = controller::registerWithEmail,
+        onReset = controller::resetPassword
     )
 }
 
-/** Same composable in the app and in UI tests; callbacks are supplied by the real controller. */
+private enum class EmailMode { LOGIN, REGISTER, RESET }
+
+/** Same composable in the app and isolated UI tests. No offline or guest entry point. */
 @Composable
 internal fun StackLoginContent(
     busy: Boolean, error: String?, collision: Boolean,
-    onGoogle: () -> Unit, onGuest: () -> Unit, onOffline: () -> Unit,
-    onExisting: () -> Unit, onKeepGuest: () -> Unit,
-    onEmail: ((String, String) -> Unit)? = null
+    onGoogle: () -> Unit = {},
+    onExisting: () -> Unit = {}, onCancelCollision: () -> Unit = {},
+    onEmail: (String, String) -> Unit = { _, _ -> },
+    onRegister: (String, String) -> Unit = { _, _ -> },
+    onReset: (String) -> Unit = {},
+    notice: String? = null, legacyGuest: Boolean = false
 ) {
-    var emailOpen by remember { mutableStateOf(false) }
+    var emailMode by remember { mutableStateOf<EmailMode?>(null) }
     val cyan = Color(0xFF75E9FF)
     val muted = Color(0xFFB7C7DD)
+    val available = !busy && !collision
     Box(Modifier.fillMaxSize().background(Color(0xFF080F20)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -118,91 +132,118 @@ internal fun StackLoginContent(
             Text("STACK FACTORY", color = cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 2.sp)
             Text("Precisão em cada bloco", color = Color.White, fontWeight = FontWeight.Bold,
                 fontSize = 26.sp, textAlign = TextAlign.Center)
-            Text("Jogue offline ou entre na sua conta para acessar os recursos vinculados ao perfil.", color = muted,
+            Text(if (legacyGuest) "Vincule seu perfil anterior a uma conta para preservar o UID."
+                else "Entre ou crie sua conta para começar a jogar.", color = muted,
                 fontSize = 14.sp, textAlign = TextAlign.Center)
             Column(Modifier.fillMaxWidth().background(Color(0xFF132139), RoundedCornerShape(20.dp))
                 .border(1.dp, Color(0xFF304560), RoundedCornerShape(20.dp)).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ACESSO À CONTA", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Button(onClick = onGoogle, enabled = !busy && !collision,
+                Button(onClick = onGoogle, enabled = available,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_google"),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1F1F1F),
+                        disabledContainerColor = Color(0xFFB7C0CA), disabledContentColor = Color(0xFF52575D))) {
+                    Image(painterResource(R.drawable.sf_google_g), contentDescription = null,
+                        modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Continuar com Google", fontWeight = FontWeight.Medium)
+                }
+                OutlinedButton(onClick = { emailMode = EmailMode.LOGIN }, enabled = available,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_email")) {
+                    Text("Entrar com e-mail", color = Color.White)
+                }
+                Button(onClick = { emailMode = EmailMode.REGISTER }, enabled = available,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_register"),
                     colors = ButtonDefaults.buttonColors(containerColor = cyan, contentColor = Color(0xFF0B182B))) {
-                    Text("Continuar com Google", fontWeight = FontWeight.Bold)
+                    Text("Criar conta com e-mail", fontWeight = FontWeight.Bold)
                 }
-                if (onEmail != null) {
-                    OutlinedButton(onClick = { emailOpen = true }, enabled = !busy && !collision,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_email")) {
-                        Text("Entrar com e-mail", color = Color.White)
-                    }
-                }
-                OutlinedButton(onClick = onGuest, enabled = !busy && !collision,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("sf_login_guest")) {
-                    Text("Jogar como visitante", color = Color.White)
-                }
-                TextButton(onClick = onOffline, enabled = !busy && !collision,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_offline")) {
-                    Text("Continuar offline, sem backup", color = muted, textAlign = TextAlign.Center)
+                TextButton(onClick = { emailMode = EmailMode.RESET }, enabled = available,
+                    modifier = Modifier.fillMaxWidth().testTag("sf_login_reset")) {
+                    Text("Esqueci minha senha", color = muted)
                 }
                 if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).testTag("sf_login_busy"), color = cyan)
                 error?.let { Text(it, color = Color(0xFFFFC5A3), fontSize = 13.sp, modifier = Modifier.testTag("sf_login_error")) }
+                notice?.let { Text(it, color = cyan, fontSize = 13.sp, modifier = Modifier.testTag("sf_login_notice")) }
                 if (collision) {
                     Text("Escolha como continuar. Não combinamos perfis automaticamente.", color = muted, fontSize = 13.sp)
                     Button(onClick = onExisting, enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_existing")) { Text("Entrar na conta Google existente") }
-                    OutlinedButton(onClick = onKeepGuest, enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_keep_guest")) { Text("Permanecer como visitante", color = Color.White) }
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_existing")) { Text("Entrar na conta existente") }
+                    OutlinedButton(onClick = onCancelCollision, enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_cancel_collision")) { Text("Cancelar e voltar ao login", color = Color.White) }
                 }
             }
-            Text("O modo offline não exige conta. O login não ativa estatísticas opcionais.",
-                color = muted, fontSize = 12.sp, textAlign = TextAlign.Center)
             PrivacyCenterButton()
         }
     }
-    if (emailOpen && onEmail != null) {
-        ExistingEmailDialog(onDismiss = { emailOpen = false }, onSubmit = { email, password ->
-            emailOpen = false
-            onEmail(email, password)
+    emailMode?.let { mode ->
+        EmailAccountDialog(mode, onDismiss = { emailMode = null }, onSubmit = { email, password ->
+            emailMode = null
+            when (mode) {
+                EmailMode.LOGIN -> onEmail(email, password)
+                EmailMode.REGISTER -> onRegister(email, password)
+                EmailMode.RESET -> onReset(email)
+            }
         })
     }
 }
 
-/** Credentials are held only in transient Compose state, never in saved state or preferences. */
+/** Credentials are held only in transient Compose state, never saved state or preferences. */
 @Composable
-internal fun ExistingEmailDialog(onDismiss: () -> Unit, onSubmit: (String, String) -> Unit) {
+private fun EmailAccountDialog(mode: EmailMode, onDismiss: () -> Unit, onSubmit: (String, String) -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+    val valid = validEmail && when (mode) {
+        EmailMode.LOGIN -> password.isNotEmpty()
+        EmailMode.REGISTER -> password.length >= 8 && password == confirmation
+        EmailMode.RESET -> true
+    }
     fun dismiss() {
         email = ""
         password = ""
+        confirmation = ""
         onDismiss()
     }
     AlertDialog(
         onDismissRequest = { dismiss() },
-        title = { Text("Entrar em conta existente") },
+        title = { Text(when (mode) {
+            EmailMode.LOGIN -> "Entrar com e-mail"
+            EmailMode.REGISTER -> "Criar conta"
+            EmailMode.RESET -> "Recuperar senha"
+        }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Utilize as credenciais de uma conta já cadastrada. Esta opção não cria uma nova conta.")
+                if (mode == EmailMode.REGISTER) Text("Use um e-mail válido e uma senha com pelo menos 8 caracteres.")
                 OutlinedTextField(value = email, onValueChange = { email = it },
                     modifier = Modifier.fillMaxWidth().testTag("sf_email_input"),
                     label = { Text("E-mail") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                OutlinedTextField(value = password, onValueChange = { password = it },
+                if (mode != EmailMode.RESET) OutlinedTextField(value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth().testTag("sf_password_input"),
                     label = { Text("Senha") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (mode == EmailMode.REGISTER) OutlinedTextField(value = confirmation, onValueChange = { confirmation = it },
+                    modifier = Modifier.fillMaxWidth().testTag("sf_confirm_password_input"),
+                    label = { Text("Confirmar senha") }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             }
         },
         confirmButton = {
-            TextButton(enabled = email.isNotBlank() && password.isNotEmpty(),
-                modifier = Modifier.testTag("sf_email_submit"),
+            TextButton(enabled = valid, modifier = Modifier.testTag("sf_email_submit"),
                 onClick = {
                     val enteredEmail = email.trim()
                     val enteredPassword = password
                     email = ""
                     password = ""
+                    confirmation = ""
                     onSubmit(enteredEmail, enteredPassword)
-                }) { Text("Entrar") }
+                }) { Text(when (mode) {
+                    EmailMode.LOGIN -> "Entrar"
+                    EmailMode.REGISTER -> "Cadastrar"
+                    EmailMode.RESET -> "Enviar"
+                }) }
         },
         dismissButton = { TextButton(onClick = { dismiss() }) { Text("Cancelar") } }
     )

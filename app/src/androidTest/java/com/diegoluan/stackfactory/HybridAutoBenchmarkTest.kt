@@ -81,7 +81,7 @@ class HybridAutoBenchmarkTest {
         // Do not dump other apps, account details or screenshots. Only known game labels.
         val knownLabels = cards + listOf("JOGAR", "PONTOS", "RECORDE", "Toque na tela para posicionar o bloco",
             "Fim de jogo", "JOGAR NOVAMENTE", "VOLTAR AO MENU", "CONTINUAR", "JOGO PAUSADO",
-            "Escolha uma habilidade gratuita", "Continuar offline, sem backup", "Ⅱ", "▶", "↻")
+            "Escolha uma habilidade gratuita", "Ⅱ", "▶", "↻")
         visible.take(80).forEach { node ->
             val labels = knownLabels.filter { node.text.contains(it) }.joinToString("|")
             status("NODE tag=${node.tag ?: "none"} labels=$labels blank=${node.text.isBlank()} clickable=${node.clickable} enabled=${node.enabled} bounds=${node.bounds.toShortString()}")
@@ -130,7 +130,7 @@ class HybridAutoBenchmarkTest {
             requireOffline()
             val ns = nodes()
             ns.exact("JOGAR")?.let { return }
-            ns.exact("Continuar offline, sem backup")?.let { tap(it, rng) }
+
             SystemClock.sleep(350)
         }
         describeScreen("menu_not_found")
@@ -228,7 +228,7 @@ class HybridAutoBenchmarkTest {
             return all.substringAfter(marker)
         }
         status("IDENTITY pid=$pid mode=$mode seed=$seed seconds=$seconds session=$rid")
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(GameplayLabActivity::class.java).use {
             val warmRng=Random(seed xor 0x51a7)
             waitMenu(warmRng);tap(nodes().exact("JOGAR") ?: error("JOGAR not visible"),warmRng)
             val deadline=now()+45000

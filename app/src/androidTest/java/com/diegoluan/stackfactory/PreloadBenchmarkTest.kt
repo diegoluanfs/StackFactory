@@ -81,7 +81,7 @@ class PreloadBenchmarkTest {
         // Do not dump other apps, account details or screenshots. Only known game labels.
         val knownLabels = cards + listOf("JOGAR", "PONTOS", "RECORDE", "Toque na tela para posicionar o bloco",
             "Fim de jogo", "JOGAR NOVAMENTE", "VOLTAR AO MENU", "CONTINUAR", "JOGO PAUSADO",
-            "Escolha uma habilidade gratuita", "Continuar offline, sem backup", "Ⅱ", "▶", "↻")
+            "Escolha uma habilidade gratuita", "Ⅱ", "▶", "↻")
         visible.take(80).forEach { node ->
             val labels = knownLabels.filter { node.text.contains(it) }.joinToString("|")
             status("NODE tag=${node.tag ?: "none"} labels=$labels blank=${node.text.isBlank()} clickable=${node.clickable} enabled=${node.enabled} bounds=${node.bounds.toShortString()}")
@@ -130,11 +130,11 @@ class PreloadBenchmarkTest {
             requireOffline()
             val ns = nodes()
             ns.exact("JOGAR")?.let { return }
-            ns.exact("Continuar offline, sem backup")?.let { tap(it, rng) }
+
             SystemClock.sleep(350)
         }
         describeScreen("menu_not_found")
-        error("Main menu unavailable. Open StackFactory once in offline mode and resolve notification/consent dialogs manually.")
+        error("Main menu unavailable. Use the isolated debug gameplay activity and resolve notification dialogs.")
     }
     private fun snapshot(name: String) {
         val graphics = shell("dumpsys gfxinfo $pkg")
@@ -165,7 +165,7 @@ class PreloadBenchmarkTest {
         status("IDENTITY pid=$pid mode=$mode seed=$seed seconds=$seconds session=$rid")
         marker("SESSION")
         val launched=now()
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(GameplayLabActivity::class.java).use {
             waitMenu(rng)
             status("MENU_READY elapsedMs=${now()-launched}")
             tap(nodes().exact("JOGAR") ?: error("JOGAR not visible"),rng)

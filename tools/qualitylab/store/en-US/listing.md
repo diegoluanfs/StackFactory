@@ -13,6 +13,6 @@ Stack Factory is a precision and strategy game where each placement matters. Wat
 - Choose skills as you level up and adapt your strategy to the tower.
 - Complete missions and track your high scores.
 - Customize your operator with cosmetic items. Cosmetics do not increase your score.
-- Play offline without signing in. Profile-linked and network features require a connection and, where applicable, authentication.
+- Create an account with email and password or sign in with Google. An authenticated account is required; online features require connectivity.
 
 Consult the stacking technique guide from the menu, practice consistent placements, and develop your own strategy.

@@ -3,9 +3,9 @@
 Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.1 / code 11; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
 
 ## Implemented
-- Privacy and account deletion accessible before login and in the account menu; email login and UID-scoped deletion safeguards preserved.
+- Privacy and account deletion accessible before login and in the account menu; email registration, login, password recovery, Google login, mandatory authenticated account and UID-scoped deletion safeguards.
 - Industrial identity and technique guide preserved for actual intended audience adolescents and adults.
-- Neutral, local age band; optional remote ads/statistics only for adult declaration, same behavior for every user/reviewer. No exact DOB saved or sent. Game remains available.
+- Neutral, local age band; optional remote ads/statistics only for adult declaration, same behavior for every user/reviewer. No exact DOB saved or sent. Authenticated gameplay remains available without optional ads/statistics. First-run adults are offered explicit statistics consent; the SDK remains off until accepted.
 - Release ads configured to use real AdMob units after UMP permission, non-personalized, G max content, no publisher first-party ID or advertising ID permissions.
 - Analytics hard deactivation removed; defaults denied and fresh v3 opt-in for adults. Firebase Analytics records gameplay/operational events, Crashlytics available in consented release. No new UID-linked Firestore analytics copies. Legacy deletion queue preserved.
 - Debug demo ads and explicit DebugView integration mode; isolated simulated purchase lab. Genuine billing store remains gated pending backend and license testing.

@@ -91,6 +91,23 @@ object StackTelemetry {
             prefs.getBoolean(KEY_LEGACY_ENABLED, false)
     }
 
+    /** Offer optional statistics only once to eligible adults with no recorded decision. */
+    fun shouldOfferConsent(context: Context): Boolean {
+        val prefs = consentPrefs(context)
+        return isCollectionApproved(context) && !prefs.contains(KEY_ENABLED) &&
+            !prefs.contains(KEY_PREVIOUS_ENABLED) && !prefs.contains(KEY_LEGACY_ENABLED)
+    }
+
+    @Synchronized
+    fun recordConsentChoice(context: Context, enabled: Boolean) {
+        if (!isCollectionApproved(context)) return
+        setEnabled(context, enabled)
+        // An explicit refusal must persist even when the SDK was already off.
+        if (!enabled && !consentPrefs(context).contains(KEY_ENABLED)) {
+            consentPrefs(context).edit().putBoolean(KEY_ENABLED, false).commit()
+        }
+    }
+
     fun isEnabled(context: Context): Boolean =
         TelemetryReleasePolicy.canCollect(isCollectionApproved(context),
             consentPrefs(context).getBoolean(KEY_ENABLED, false))

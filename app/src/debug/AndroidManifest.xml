@@ -14,5 +14,8 @@
             android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.account_ui_test"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.diegoluan.stackfactory.GameplayLabActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:label="StackFactory — laboratório (Debug)" />
     </application>
 </manifest>

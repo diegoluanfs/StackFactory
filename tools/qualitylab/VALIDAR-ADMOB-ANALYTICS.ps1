@@ -39,7 +39,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao iniciar modo de integracao.' }
     Write-Host ''
     Write-Host '1. Informe uma data de nascimento adulta de TESTE na tela neutra; nao use dados pessoais.'
-    Write-Host '2. Entre no modo offline, abra Minha conta e ative Estatisticas.'
+    Write-Host '2. Entre com uma conta Firebase de teste autorizada (e-mail/senha ou Google); aceite Estatisticas no dialogo inicial ou em Minha conta.'
     Write-Host '3. Confirme sf_session_open no Firebase Console > Analytics > DebugView.'
     Write-Host '4. Jogue e encerre 3 partidas; verifique banner, intersticial e rewarded quando disponiveis.'
     Write-Host '5. Confirme sf_game_started, sf_game_finished e sf_ad_status no DebugView.'
