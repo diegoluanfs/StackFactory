@@ -24,5 +24,5 @@ The Play Console rejection concerns the actual target audience, not only marketi
 Gate status: OPEN until the actual visual and operational evidence is reviewed.
 
 
-## 1.9.2 — configuração atual (mantida desde 1.9.1)
+## 1.9.3 — configuração atual (mantida desde 1.9.1)
 A versão candidata agora habilita AdMob não personalizado e Analytics/Crashlytics mediante condições de idade adulta e consentimento. Menores e idade desconhecida continuam sem coleta/ads opcionais. Confirme no dispositivo e nos consoles antes de afirmar conformidade. Consulte INTEGRATION-TESTING.md; a declaração de público e a revisão da apresentação continuam necessárias.

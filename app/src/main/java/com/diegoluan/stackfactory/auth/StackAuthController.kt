@@ -17,6 +17,10 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
@@ -38,7 +42,7 @@ class StackAuthController(private val activity: ComponentActivity) {
     private val auth: FirebaseAuth? = try {
         if (FirebaseApp.getApps(activity).isNotEmpty()) FirebaseAuth.getInstance() else null
     } catch (error: Exception) {
-        Log.w("StackAuth", "Firebase unavailable; authentication required", error)
+        Log.w("StackAuth", "Firebase unavailable; authentication required type=${error.javaClass.simpleName}")
         null
     }
     private val firebaseReady = auth != null
@@ -75,9 +79,33 @@ class StackAuthController(private val activity: ComponentActivity) {
         auth?.removeAuthStateListener(authStateListener)
     }
 
-    fun showLogin() {
+    fun showLogin() = clearFeedback()
+
+    fun clearFeedback() {
+        if (busy || accountCollision) return
         error = null
         notice = null
+    }
+
+    // Optional analytics cleanup must not prevent Firebase authentication.
+    private fun prepareIdentityChange() {
+        runCatching { StackTelemetry.prepareForAccountChange(activity) }
+            .onFailure { Log.w("StackAuth", "account_change_cleanup_failed type=${it.javaClass.simpleName}") }
+    }
+
+    private fun failureCode(failure: Throwable?): String = when (failure) {
+        is FirebaseNetworkException -> "ERROR_NETWORK_REQUEST_FAILED"
+        is FirebaseTooManyRequestsException -> "ERROR_TOO_MANY_REQUESTS"
+        is FirebaseAuthWeakPasswordException -> "ERROR_WEAK_PASSWORD"
+        is FirebaseAuthException -> AuthFailurePolicy.safeCode(failure.errorCode)
+        else -> "ERROR_UNKNOWN"
+    }
+
+    private fun reportAuthFailure(operation: AuthOperation, failure: Throwable?) {
+        val code = failureCode(failure)
+        // Do not log the exception message, email, password, token or UID.
+        Log.w("StackAuth", "auth_failure operation=${operation.name} code=$code")
+        showError(AuthFailurePolicy.message(operation, code))
     }
 
     fun signInWithGoogle() {
@@ -116,7 +144,7 @@ class StackAuthController(private val activity: ComponentActivity) {
                 }
                 val idToken = GoogleIdTokenCredential.createFrom(selected.data).idToken
                 val googleCredential = GoogleAuthProvider.getCredential(idToken, null)
-                if (service.currentUser == null) StackTelemetry.prepareForAccountChange(activity)
+                if (service.currentUser == null) prepareIdentityChange()
                 val result = StackAuthSession.authenticate(service, googleCredential)
                 result.addOnCompleteListener(activity) { task ->
                     busy = false
@@ -131,15 +159,14 @@ class StackAuthController(private val activity: ComponentActivity) {
                         accountCollision = true
                         error = "Esta conta Google já possui um perfil. Os dados do visitante não serão combinados automaticamente."
                     } else {
-                        Log.w("StackAuth", "Falha no login Google", task.exception)
-                        showError("Não foi possível entrar com Google. Verifique a conexão ou entre pelo método usado no seu cadastro.")
+                        reportAuthFailure(AuthOperation.GOOGLE, task.exception)
                     }
                 }
             } catch (cancelled: GetCredentialCancellationException) {
                 busy = false
             } catch (noAccount: NoCredentialException) {
                 busy = false
-                Log.w("StackAuth", "Nenhuma credencial Google no dispositivo", noAccount)
+                Log.w("StackAuth", "auth_failure operation=GOOGLE code=ERROR_NO_GOOGLE_CREDENTIAL")
                 showError(
                     "Nenhuma conta Google disponivel. No emulador, use uma imagem " +
                         "Google Play e adicione uma conta em Configuracoes > Contas. " +
@@ -147,15 +174,14 @@ class StackAuthController(private val activity: ComponentActivity) {
                 )
             } catch (error: GetCredentialException) {
                 busy = false
-                Log.w("StackAuth", "Falha no seletor Google", error)
+                Log.w("StackAuth", "auth_failure operation=GOOGLE code=ERROR_GOOGLE_CREDENTIAL_MANAGER")
                 showError("Nao foi possivel abrir o Google. Confira Play Services, internet e OAuth no Firebase.")
             } catch (error: GoogleIdTokenParsingException) {
                 busy = false
                 showError("A credencial Google recebida é inválida.")
             } catch (error: Exception) {
                 busy = false
-                Log.w("StackAuth", "Falha na autenticação", error)
-                showError("Não foi possível concluir o login. Confira a configuração do Firebase.")
+                reportAuthFailure(AuthOperation.GOOGLE, error)
             }
         }
     }
@@ -163,7 +189,11 @@ class StackAuthController(private val activity: ComponentActivity) {
     private fun validEmail(email: String) = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
 
     private fun beginEmailOperation(): FirebaseAuth? {
-        val service = auth ?: run { showError("Firebase não está disponível."); return null }
+        val service = auth ?: run {
+            Log.w("StackAuth", "auth_failure operation=EMAIL code=ERROR_FIREBASE_NOT_CONFIGURED")
+            showError("Serviço de conta indisponível. Confira a configuração do Firebase nesta instalação.")
+            return null
+        }
         if (busy || hasAccount || accountCollision) return null
         error = null
         notice = null
@@ -184,15 +214,17 @@ class StackAuthController(private val activity: ComponentActivity) {
         }
         busy = true
         try {
-            StackTelemetry.prepareForAccountChange(activity)
+            prepareIdentityChange()
             service.signInWithEmailAndPassword(address, password).addOnCompleteListener(activity) { task ->
                 busy = false
-                if (task.isSuccessful) publishUser(task.result?.user)
-                else showError("Não foi possível entrar. Confira as credenciais e a conexão.")
+                if (task.isSuccessful) {
+                    Log.i("StackAuth", "auth_success operation=LOGIN")
+                    publishUser(task.result?.user)
+                } else reportAuthFailure(AuthOperation.LOGIN, task.exception)
             }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             busy = false
-            showError("Não foi possível iniciar a autenticação. Tente novamente.")
+            reportAuthFailure(AuthOperation.LOGIN, failure)
         }
     }
 
@@ -200,26 +232,28 @@ class StackAuthController(private val activity: ComponentActivity) {
         val service = beginEmailOperation() ?: return
         if (!validEmail(email) || password.length < 8) return showError("Informe e-mail válido e senha com pelo menos 8 caracteres.")
         val address = email.trim()
-        val credential = EmailAuthProvider.getCredential(address, password)
         busy = true
         try {
-            if (service.currentUser == null) StackTelemetry.prepareForAccountChange(activity)
+            val credential = EmailAuthProvider.getCredential(address, password)
+            if (service.currentUser == null) prepareIdentityChange()
             StackAuthSession.registerEmail(service, address, password).addOnCompleteListener(activity) { task ->
                 busy = false
                 if (task.isSuccessful) {
+                    Log.i("StackAuth", "auth_success operation=REGISTER")
                     publishUser(task.result?.user)
                 } else if (service.currentUser?.isAnonymous == true &&
                     task.exception is FirebaseAuthUserCollisionException) {
+                    Log.w("StackAuth", "auth_failure operation=REGISTER code=${failureCode(task.exception)}")
                     pendingExistingCredential = credential
                     accountCollision = true
                     error = "Não foi possível vincular este e-mail. Você pode entrar na conta existente sem combinar perfis."
                 } else {
-                    showError("Não foi possível criar a conta. Confira os dados, os requisitos da senha e a conexão; se já tiver conta, entre ou redefina a senha.")
+                    reportAuthFailure(AuthOperation.REGISTER, task.exception)
                 }
             }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             busy = false
-            showError("Não foi possível iniciar o cadastro. Tente novamente.")
+            reportAuthFailure(AuthOperation.REGISTER, failure)
         }
     }
 
@@ -228,13 +262,18 @@ class StackAuthController(private val activity: ComponentActivity) {
         if (!validEmail(email)) return showError("Informe um e-mail válido.")
         busy = true
         try {
-            service.sendPasswordResetEmail(email.trim()).addOnCompleteListener(activity) {
+            service.sendPasswordResetEmail(email.trim()).addOnCompleteListener(activity) { task ->
                 busy = false
-                notice = "Se houver uma conta elegível para este e-mail, você receberá instruções para redefinir a senha. Confira a conexão e a caixa de entrada."
+                if (task.isSuccessful || failureCode(task.exception) == "ERROR_USER_NOT_FOUND") {
+                    Log.i("StackAuth", "auth_request_accepted operation=RESET")
+                    notice = "Se houver uma conta elegível para este e-mail, você receberá as instruções. Confira também a caixa de spam."
+                } else {
+                    reportAuthFailure(AuthOperation.RESET, task.exception)
+                }
             }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             busy = false
-            showError("Não foi possível enviar a solicitação. Tente novamente.")
+            reportAuthFailure(AuthOperation.RESET, failure)
         }
     }
 
@@ -245,17 +284,22 @@ class StackAuthController(private val activity: ComponentActivity) {
         if (busy || !accountCollision) return
         busy = true
         // Nunca enviar telemetria pendente da conta antiga para o novo UID.
-        StackTelemetry.prepareForAccountChange(activity)
-        StackAuthSession.enterExisting(service, credential).addOnCompleteListener(activity) { task ->
-            busy = false
-            if (task.isSuccessful) {
-                pendingExistingCredential = null
-                accountCollision = false
-                publishUser(task.result?.user)
-                error = null
-            } else {
-                showError("Não foi possível acessar a conta existente. O progresso local foi preservado.")
+        try {
+            prepareIdentityChange()
+            StackAuthSession.enterExisting(service, credential).addOnCompleteListener(activity) { task ->
+                busy = false
+                if (task.isSuccessful) {
+                    pendingExistingCredential = null
+                    accountCollision = false
+                    publishUser(task.result?.user)
+                    error = null
+                } else {
+                    reportAuthFailure(AuthOperation.LOGIN, task.exception)
+                }
             }
+        } catch (failure: Exception) {
+            busy = false
+            reportAuthFailure(AuthOperation.LOGIN, failure)
         }
     }
 
@@ -267,7 +311,7 @@ class StackAuthController(private val activity: ComponentActivity) {
 
     /** Sair não apaga o progresso do SQLite/SharedPreferences. */
     fun signOut() {
-        StackTelemetry.prepareForAccountChange(activity)
+        prepareIdentityChange()
         auth?.let(StackAuthSession::logout)
         publishUser(null)
         notice = null

@@ -43,11 +43,12 @@ TOKEN_CHECKS = {
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
         "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel("),
     "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
-    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel("),
+    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel(", "sf_login_email", "sf_email_switch_register", "sf_email_switch_login", "sf_email_reset", "AuthFeedback(error, notice)"),
     "stackfactory/AppVersionLabel.kt": ("PackageInfoCompat.getLongVersionCode(info)", "info.versionName", "FLAG_DEBUGGABLE", "sf_app_version"),
     "stackfactory/game/GameScreen.kt": ("GameUiTags.HUD_MENU", "GameUiTags.PAUSE_MENU", "onClick = { requestExitConfirmation() }",
         "exitConfirmation.restorePaused", "GameExitConfirmationDialog", "onDismissRequest = onCancel", "confirmExitToMenu()"),
-    "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)"),
+    "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)", "reportAuthFailure", "prepareIdentityChange"),
+    "stackfactory/auth/AuthFailurePolicy.kt": ("ERROR_OPERATION_NOT_ALLOWED", "ERROR_NETWORK_REQUEST_FAILED", "ERROR_WEAK_PASSWORD", "safeCode", "ERROR_TOO_MANY_REQUESTS"),
     "stackfactory/telemetry/StatisticsConsentDialog.kt": ("onChoice(true)", "onChoice(false)"),
     "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
     "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect",
@@ -89,7 +90,7 @@ def manifest_checks(manifest, merged=False):
     if merged:
         checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
         checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
-                       manifest.get(ANDROID+"versionCode") == "12" and manifest.get(ANDROID+"versionName") == "1.9.2"))
+                       manifest.get(ANDROID+"versionCode") == "13" and manifest.get(ANDROID+"versionName") == "1.9.3"))
     return checks
 
 
@@ -110,8 +111,8 @@ def audit(root, merged_release_manifest=None):
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
     checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    checks.append(("version 1.9.2 code 12", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["12"] and
-                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.2"]))
+    checks.append(("version 1.9.3 code 13", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["13"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.3"]))
     for key in ("isMinifyEnabled = true", "isShrinkResources = true"):
         checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"
@@ -123,6 +124,7 @@ def audit(root, merged_release_manifest=None):
     auth_controller = (base / "stackfactory/auth/StackAuthController.kt").read_text(encoding="utf-8")
     forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")
     checks.append(("no guest or offline authentication bypass", not any(token in auth_screen + auth_controller for token in forbidden)))
+    checks.append(("single email entry on welcome screen", "sf_login_register" not in auth_screen and "sf_login_reset" not in auth_screen))
     if merged_release_manifest:
         checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
     return checks

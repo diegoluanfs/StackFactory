@@ -336,14 +336,19 @@ object StackTelemetry {
     @Synchronized
     fun prepareForAccountChange(context: Context) {
         val app = context.applicationContext
-        WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME)
-        // A legacy request without a known UID must never be assigned to a new login.
-        store?.purgeAll()
+        // Optional cleanup steps are independent. The old uploader remains retired;
+        // a failed cancellation or local DB operation must not prevent auth or carry
+        // the in-memory session into a different UID.
+        runCatching { WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME) }
+            .onFailure { Log.w(TAG, "Account-change cancellation failed: ${it.javaClass.simpleName}") }
+        runCatching { store?.purgeAll() }
+            .onFailure { Log.w(TAG, "Account-change local purge failed: ${it.javaClass.simpleName}") }
         inForeground = false
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(KEY_OPEN_GAME).commit()
         game.abandon()
         sessionId = ""
+        runCatching { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_OPEN_GAME).commit() }
+            .onFailure { Log.w(TAG, "Account-change preference cleanup failed: ${it.javaClass.simpleName}") }
     }
 
     @Synchronized

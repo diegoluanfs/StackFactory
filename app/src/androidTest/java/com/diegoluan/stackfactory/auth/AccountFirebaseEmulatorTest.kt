@@ -117,4 +117,19 @@ class AccountFirebaseEmulatorTest {
         assertTrue(StackAuthSession.canPlay(linked))
     }
 
+    @Test fun duplicateEmailDoesNotReplaceExistingAccount() = isolated { auth ->
+        val email = "sf-${UUID.randomUUID()}@example.invalid"
+        val password = "synthetic-password-123"
+        val uid = requireNotNull(wait(StackAuthSession.registerEmail(auth, email, password)).user).uid
+        auth.signOut()
+        try {
+            wait(StackAuthSession.registerEmail(auth, email, password))
+            fail("Duplicate registration must not sign in automatically")
+        } catch (failure: ExecutionException) {
+            assertTrue(failure.cause is com.google.firebase.auth.FirebaseAuthException)
+        }
+        assertNull(auth.currentUser)
+        assertEquals(uid, wait(auth.signInWithEmailAndPassword(email, password)).user?.uid)
+    }
+
 }

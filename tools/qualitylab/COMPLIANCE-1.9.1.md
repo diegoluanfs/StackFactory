@@ -1,6 +1,6 @@
-# StackFactory 1.9.2 — compliance, stability and integrations
+# StackFactory 1.9.3 — compliance, stability and integrations
 
-Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.2 / code 12; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
+Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.3 / code 13; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
 
 ## Implemented
 - Privacy and account deletion accessible before login and in the account menu; email registration, login, password recovery, Google login, mandatory authenticated account and UID-scoped deletion safeguards.
@@ -23,3 +23,7 @@ See INTEGRATION-TESTING.md for offline full local runner and online Firebase Deb
 - Installed versionName, versionCode and DEBUG/RELEASE appear in the main menu and authentication screen.
 - The HUD Menu action, paused menu, skill-choice menu and Android Back open the same confirm/cancel dialog while a game is active. Cancellation restores the prior state; confirmation completes the session once and returns to the main menu.
 - Run `INSTALAR-DEBUG.ps1` for a forced debug rebuild, installation and installed-package verification. See `INTEGRATION-TESTING.md`.
+
+## 1.9.3 account UX and diagnostics
+- One email entry point; form switches between sign-in, registration and recovery. Errors remain visible alongside the entered email; password state is transient only. Authentication failure logs contain operation and sanitized SDK error code, not credentials.
+- Confirm the real Firebase Email/Password provider and policy before release. Static or emulator tests cannot validate production configuration.

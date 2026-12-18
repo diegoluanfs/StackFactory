@@ -1,8 +1,8 @@
-# StackFactory 1.9.2 — integração e aceite
+# StackFactory 1.9.3 — integração e aceite
 
 ## Versão e configuração
 
-VersionName 1.9.2; versionCode 12, supondo que 11 seja o maior código já utilizado no Play Console. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 12, aumente-o.
+VersionName 1.9.3; versionCode 13, supondo que 12 seja o maior código já utilizado no Play Console. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 13, aumente-o.
 AGP, SDK, R8, minificação e redução de recursos preservados.
 
 - AdMob release: unidades reais existentes, somente após informação de idade adulta e UMP permitindo anúncios. Configuração G, não personalizada e sem Publisher First Party ID; sem AD_ID ou permissões AdServices. Não é garantia de fill ou aprovação.
@@ -15,7 +15,7 @@ AGP, SDK, R8, minificação e redução de recursos preservados.
 Na pasta principal, configure Java e Android SDK, emulador dedicado offline, sem conta pessoal:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1 -DeviceTests -DedicatedOfflineEmulator -Serial emulator-5554 -HighestUsedVersionCode 11
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1 -DeviceTests -DedicatedOfflineEmulator -Serial emulator-5554 -HighestUsedVersionCode 12
 ```
 
 Informe o maior código de versão REAL do Play Console, não um valor presumido. O script confere Firebase local, versões, audit, testes unitários Debug e Release, lint, APK, manifesto mesclado, dependências, preflight e regressões selecionadas. Não gera ou envia AAB.
@@ -49,4 +49,17 @@ A edição de produção e o launcher de debug exigem uma conta autenticada. Ape
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\INSTALAR-DEBUG.ps1 -Serial emulator-5554
 ```
 
-Confirme na tela de login e no topo do menu a versão 1.9.2, build 12, DEBUG. O script valida a versão do pacote instalado e compara o SHA-256 com o APK gerado quando o emulador permite ler o arquivo. Não apaga dados nem desinstala o jogo. Durante a partida, valide MENU/cancelar (retoma), pausa/voltar/cancelar (permanece pausado), botão Voltar do Android e confirmação (registra a pontuação e encerra uma única vez).
+Confirme na tela de login e no topo do menu a versão 1.9.3, build 13, DEBUG. O script valida a versão do pacote instalado e compara o SHA-256 com o APK gerado quando o emulador permite ler o arquivo. Não apaga dados nem desinstala o jogo. Durante a partida, valide MENU/cancelar (retoma), pausa/voltar/cancelar (permanece pausado), botão Voltar do Android e confirmação (registra a pontuação e encerra uma única vez).
+
+
+## Cadastro ou login rejeitado pelo Firebase
+
+No projeto `stackfactory-67027`, confirme Authentication > Sign-in method > Email/Password habilitado (não apenas Email link), cadastro de novos usuários permitido e política de senha compatível. Google precisa permanecer habilitado. Verifique restrições da chave de API, rede do emulador e configuração do aplicativo se o código indicar problemas de autorização. Não desative App Check, políticas de senha ou proteções antiabuso como solução genérica.
+
+Instale a build 13, reproduza a falha sem compartilhar credenciais e execute:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\DIAGNOSTICAR-AUTH.ps1 -Serial emulator-5554
+```
+
+O script imprime exclusivamente os códigos e operações sanitizados do StackAuth e a identificação do pacote/configuração local. Não imprime e-mail, senha, token ou chave. Use conta de teste autorizada e confirme cadastro, login, recuperação, estado de erro/retry e eventual vínculo de UID legado. A auditoria local e o emulador de Auth não certificam a disponibilidade do provedor em produção.

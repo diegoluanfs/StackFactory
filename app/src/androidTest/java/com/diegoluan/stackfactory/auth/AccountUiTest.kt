@@ -61,63 +61,89 @@ class AccountUiTest {
         mount { StackLoginContent(busy.value, null, false, onGoogle = { actions.add("google") }) }
         node("sf_login_guest").assertDoesNotExist()
         node("sf_login_offline").assertDoesNotExist()
+        node("sf_login_register").assertDoesNotExist()
+        node("sf_email_switch_register").assertDoesNotExist()
         node("sf_login_google").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("google"), actions); busy.value = true }
-        for (name in listOf("google", "email", "register", "reset")) {
+        for (name in listOf("google", "email")) {
             node("sf_login_$name").performScrollTo().assertIsNotEnabled()
         }
         node("sf_login_busy").performScrollTo().assertIsDisplayed()
     }
+
     @Test fun collisionRequiresExplicitChoice() {
         val actions = mutableListOf<String>()
         mount { StackLoginContent(false, "Conta existente", true,
             onExisting = { actions.add("existing") }, onCancelCollision = { actions.add("cancel") }) }
-        node("sf_login_google").performScrollTo().assertIsNotEnabled()
+        node("sf_login_google").assertDoesNotExist()
         node("sf_login_error").performScrollTo().assertIsDisplayed()
         node("sf_login_cancel_collision").performScrollTo().performClick()
         node("sf_login_existing").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("cancel", "existing"), actions) }
     }
+
     @Test fun existingEmailLoginIsExplicitAndRequiresBothFields() {
         val actions = mutableListOf<Pair<String, String>>()
         mount { StackLoginContent(false, null, false,
             onEmail = { email, password -> actions.add(email to password) }) }
         node("sf_login_email").performScrollTo().performClick()
-        node("sf_email_submit").assertIsNotEnabled()
-        node("sf_email_input").performTextInput("example@example.invalid")
-        node("sf_email_submit").assertIsNotEnabled()
-        node("sf_password_input").performTextInput("synthetic-test-password")
-        node("sf_email_submit").assertIsEnabled().performClick()
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_password_input").performScrollTo().performTextInput("synthetic-test-password")
+        node("sf_email_submit").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf("example@example.invalid" to "synthetic-test-password"), actions) }
-        node("sf_password_input").assertDoesNotExist()
     }
 
     @Test fun signupRequiresValidEmailAndMatchingPassword() {
         val actions = mutableListOf<Pair<String, String>>()
         mount { StackLoginContent(false, null, false,
             onRegister = { email, password -> actions.add(email to password) }) }
-        node("sf_login_register").performScrollTo().performClick()
-        node("sf_email_submit").assertIsNotEnabled()
-        node("sf_email_input").performTextInput("example@example.invalid")
-        node("sf_password_input").performTextInput("synthetic-password")
-        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_login_email").performScrollTo().performClick()
+        node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
+        node("sf_email_switch_register").performScrollTo().performClick()
+        node("sf_email_input").performScrollTo().assertTextContains("example@example.invalid")
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_password_input").performScrollTo().performTextInput("synthetic-password")
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
         node("sf_confirm_password_input").performScrollTo().performTextInput("different-password")
-        node("sf_email_submit").assertIsNotEnabled()
-        node("sf_confirm_password_input").performTextReplacement("synthetic-password")
-        node("sf_email_submit").assertIsEnabled()
-        node("sf_email_submit").performClick()
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_confirm_password_input").performScrollTo().performTextReplacement("synthetic-password")
+        node("sf_email_submit").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf("example@example.invalid" to "synthetic-password"), actions) }
+    }
+
+    @Test fun failedSignupKeepsFormAndEmailForRetry() {
+        val error = mutableStateOf<String?>(null)
+        val busy = mutableStateOf(false)
+        mount { StackLoginContent(busy.value, error.value, false,
+            onRegister = { _, _ -> busy.value = true }) }
+        node("sf_login_email").performScrollTo().performClick()
+        node("sf_email_switch_register").performScrollTo().performClick()
+        node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
+        node("sf_password_input").performScrollTo().performTextInput("synthetic-password")
+        node("sf_confirm_password_input").performScrollTo().performTextInput("synthetic-password")
+        node("sf_email_submit").performScrollTo().performClick()
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { busy.value = false; error.value = "Sem conexão" }
+        node("sf_login_error").performScrollTo().assertTextContains("Sem conexão")
+        node("sf_email_input").performScrollTo().assertTextContains("example@example.invalid")
+        node("sf_email_submit").performScrollTo().assertIsEnabled()
+        node("sf_email_switch_login").performScrollTo().performClick()
         node("sf_confirm_password_input").assertDoesNotExist()
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_email_input").performScrollTo().assertTextContains("example@example.invalid")
     }
 
     @Test fun recoveryRequiresEmailButNotPassword() {
         val actions = mutableListOf<String>()
         mount { StackLoginContent(false, null, false, onReset = { actions.add(it) }) }
-        node("sf_login_reset").performScrollTo().performClick()
+        node("sf_login_email").performScrollTo().performClick()
+        node("sf_email_reset").performScrollTo().performClick()
         node("sf_password_input").assertDoesNotExist()
-        node("sf_email_submit").assertIsNotEnabled()
-        node("sf_email_input").performTextInput("example@example.invalid")
-        node("sf_email_submit").assertIsEnabled().performClick()
+        node("sf_email_submit").performScrollTo().assertIsNotEnabled()
+        node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
+        node("sf_email_submit").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf("example@example.invalid"), actions) }
     }
 

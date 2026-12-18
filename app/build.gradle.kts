@@ -25,9 +25,9 @@ android {
         minSdk = 24
         targetSdk = 37
 
-        // StackFactory 1.9.2. Confirm code 12 exceeds every previously used Play versionCode.
-        versionCode = 12
-        versionName = "1.9.2"
+        // StackFactory 1.9.3. Confirm code 13 exceeds every previously used Play versionCode.
+        versionCode = 13
+        versionName = "1.9.3"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
