@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -141,6 +143,8 @@ internal fun StackLoginContent(
     val muted = Color(0xFFB7C7DD)
     val mode = emailMode
     val focusManager = LocalFocusManager.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(mode, collision) { scroll.scrollTo(0) }
     val available = !busy && !collision
     val validEmail = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
     val valid = validEmail && when (mode) {
@@ -186,7 +190,7 @@ internal fun StackLoginContent(
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
-            Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(scroll)
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -262,6 +266,8 @@ internal fun StackLoginContent(
                     OutlinedTextField(value = email, onValueChange = { email = it },
                         modifier = Modifier.fillMaxWidth().testTag("sf_email_input"),
                         enabled = available, label = { Text("E-mail") }, singleLine = true, colors = colors,
+                        isError = email.isNotBlank() && !validEmail,
+                        supportingText = if (email.isNotBlank() && !validEmail) ({ Text("Informe um e-mail válido.") }) else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email,
                             imeAction = if (mode == EmailMode.RESET) ImeAction.Done else ImeAction.Next),
                         keyboardActions = KeyboardActions(onDone = { submit() }))
@@ -346,12 +352,12 @@ internal fun StackLoginContent(
 private fun AuthFeedback(error: String?, notice: String?) {
     error?.let {
         Text(it, color = Color(0xFFFFC5A3), fontSize = 14.sp,
-            modifier = Modifier.fillMaxWidth().testTag("sf_login_error")
+            modifier = Modifier.fillMaxWidth().testTag("sf_login_error").semantics { liveRegion = LiveRegionMode.Polite }
                 .background(Color(0xFF422A2B), RoundedCornerShape(12.dp)).padding(12.dp))
     }
     notice?.let {
         Text(it, color = Color(0xFFB4F6DF), fontSize = 14.sp,
-            modifier = Modifier.fillMaxWidth().testTag("sf_login_notice")
+            modifier = Modifier.fillMaxWidth().testTag("sf_login_notice").semantics { liveRegion = LiveRegionMode.Polite }
                 .background(Color(0xFF183932), RoundedCornerShape(12.dp)).padding(12.dp))
     }
 }
