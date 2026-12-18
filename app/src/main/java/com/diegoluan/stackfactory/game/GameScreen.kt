@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ButtonDefaults
@@ -219,6 +221,7 @@ fun GameScreen(
     // A contagem ocorre somente na transição definitiva para menu/reinício.
     val gameSessionCompletion = remember { GameSessionCompletion() }
     var exitPending by remember { mutableStateOf(false) }
+    var exitConfirmation by remember { mutableStateOf(ExitConfirmation.CLOSED) }
 
     var isPaused by remember {
         mutableStateOf(false)
@@ -383,6 +386,7 @@ fun GameScreen(
         gameOver = false
         gameSessionCompletion.reset()
         exitPending = false
+        exitConfirmation = ExitConfirmation.CLOSED
 
         isPaused = false
 
@@ -633,10 +637,37 @@ fun GameScreen(
             onProceedAfterGameOver(action)
         }
 
-        // Voltar do Android abre a pausa; o usuario decide se sai.
+        fun requestExitConfirmation() {
+            if (exitConfirmation.visible) return
+            val request = ExitConfirmation.request(gameOver, isPaused, exitPending)
+            if (!request.visible) return
+            // Freeze both the dedicated renderer and the reference loop BEFORE opening the modal.
+            exitConfirmation = request
+            isPaused = true
+        }
+
+        fun cancelExitConfirmation() {
+            if (!exitConfirmation.visible || exitPending) return
+            val restorePaused = exitConfirmation.restorePaused
+            exitConfirmation = ExitConfirmation.CLOSED
+            // Restore the exact previous state, including an outstanding skill choice.
+            isPaused = restorePaused
+        }
+
+        fun confirmExitToMenu() {
+            if (!exitConfirmation.visible || exitPending) return
+            exitConfirmation = ExitConfirmation.CLOSED
+            // Keep the game frozen until its single completion callback and navigation.
+            leaveActiveGame()
+        }
+
+        // Android Back and the visible Menu control share the same confirmation.
         BackHandler(enabled = !exitPending) {
-            if (gameOver) leaveFinishedGame(onBackToMenu)
-            else if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) isPaused = true
+            when {
+                exitConfirmation.visible -> cancelExitConfirmation()
+                gameOver -> leaveFinishedGame(onBackToMenu)
+                else -> requestExitConfirmation()
+            }
         }
 
         fun placeBlock() {
@@ -999,6 +1030,19 @@ fun GameScreen(
                         )
                 ) {
 
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .testTag(GameUiTags.HUD_MENU)
+                            .semantics { contentDescription = "Voltar ao menu principal" }
+                            .clickable(enabled = !gameOver && !exitPending && !pickingSkill && !exitConfirmation.visible,
+                                role = Role.Button) { requestExitConfirmation() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("MENU", color = Color.White.copy(alpha = if (gameOver || exitPending || pickingSkill || exitConfirmation.visible) 0.45f else 1f),
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     /*
                      * =================================================
                      * PAUSA
@@ -1019,10 +1063,10 @@ fun GameScreen(
                             .testTag(if (isPaused) GameUiTags.HUD_RESUME else GameUiTags.PAUSE)
                             .semantics { contentDescription = if (isPaused) "Retomar partida" else "Pausar partida" }
                             .clickable(
-                                enabled = GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending),
+                                enabled = !exitConfirmation.visible && GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending),
                                 role = Role.Button
                             ) {
-                                if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) {
+                                if (!exitConfirmation.visible && GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) {
                                     isPaused = !isPaused
                                 }
                             },
@@ -1063,9 +1107,9 @@ fun GameScreen(
                                 )
                             )
                             .testTag(GameUiTags.RESTART)
-                            .clickable(enabled = !exitPending && !pickingSkill, role = Role.Button) {
+                            .clickable(enabled = !exitPending && !pickingSkill && !exitConfirmation.visible, role = Role.Button) {
 
-                                if (!exitPending && !pickingSkill) {
+                                if (!exitPending && !pickingSkill && !exitConfirmation.visible) {
                                     if (gameOver) {
                                         leaveFinishedGame { restartGame(gameWidthPx) }
                                     } else {
@@ -1234,14 +1278,14 @@ fun GameScreen(
                             )
 
                             Text(
-                                text = "A partida fica pausada ate voce continuar.",
+                                text = "A partida fica pausada até você continuar.",
                                 color = Color.White.copy(alpha = 0.80f),
                                 fontSize = 14.sp
                             )
 
                             Spacer(Modifier.height(22.dp))
                             Button(
-                                enabled = !exitPending,
+                                enabled = !exitPending && !exitConfirmation.visible,
                                 modifier = Modifier.testTag(GameUiTags.RESUME),
                                 onClick = { if (GameInteractionPolicy.canTogglePause(gameOver, pickingSkill, exitPending)) isPaused = false }
                             ) {
@@ -1249,16 +1293,16 @@ fun GameScreen(
                             }
                             Spacer(Modifier.height(12.dp))
                             OutlinedButton(
-                                enabled = !exitPending,
+                                enabled = !exitPending && !exitConfirmation.visible,
                                 modifier = Modifier.testTag(GameUiTags.PAUSE_MENU),
-                                onClick = { leaveActiveGame() },
+                                onClick = { requestExitConfirmation() },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.70f))
                             ) {
                                 Text("VOLTAR AO MENU", color = Color.White,
                                     fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text("Sair encerra a partida atual.",
+                            Text("Você poderá confirmar ou cancelar a saída.",
                                 color = Color.White.copy(alpha = 0.68f),
                                 fontSize = 12.sp)
                         }
@@ -1498,10 +1542,43 @@ fun GameScreen(
                             }
                         }
                     }
+                    TextButton(
+                        onClick = { requestExitConfirmation() },
+                        enabled = !exitPending && !exitConfirmation.visible,
+                        modifier = Modifier.testTag(GameUiTags.SKILL_MENU)
+                    ) { Text("VOLTAR AO MENU", color = Color.White) }
                 }
             }
         }
+        if (exitConfirmation.visible) {
+            GameExitConfirmationDialog(
+                onCancel = { cancelExitConfirmation() },
+                onConfirm = { confirmExitToMenu() }
+            )
+        }
     }
+}
+
+@Composable
+internal fun GameExitConfirmationDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Sair da partida?", modifier = Modifier.testTag(GameUiTags.EXIT_TITLE)) },
+        text = { Text("A partida atual será encerrada. Sua pontuação será registrada, mas não será possível retomar esta partida.") },
+        dismissButton = {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag(GameUiTags.EXIT_CANCEL)) {
+                Text("Cancelar", color = Color(0xFFB7EDFF))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GameUiTags.EXIT_CONFIRM)) {
+                Text("Sair para o menu", color = Color(0xFFFFC48D))
+            }
+        },
+        containerColor = Color(0xFF16233B),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFDAE4F2)
+    )
 }
 
 /** Isola as transições do cenário do restante da interface, sem alterar as camadas. */

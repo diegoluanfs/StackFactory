@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.diegoluan.stackfactory.R
+import com.diegoluan.stackfactory.AppVersionLabel
 import com.diegoluan.stackfactory.account.PrivacyCenterButton
 import kotlinx.coroutines.delay
 
@@ -126,6 +127,7 @@ internal fun StackLoginContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            AppVersionLabel(Modifier.align(Alignment.Start))
             Image(painterResource(R.drawable.stackfactory_arte_abertura), null,
                 Modifier.fillMaxWidth().height(172.dp).clip(RoundedCornerShape(18.dp)),
                 contentScale = ContentScale.Fit)

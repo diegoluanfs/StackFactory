@@ -1,8 +1,8 @@
-# StackFactory 1.9.1 — integração e aceite
+# StackFactory 1.9.2 — integração e aceite
 
 ## Versão e configuração
 
-VersionName 1.9.1; versionCode 11, supondo que 10 seja o maior código já utilizado no Play Console. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 11, aumente-o.
+VersionName 1.9.2; versionCode 12, supondo que 11 seja o maior código já utilizado no Play Console. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 12, aumente-o.
 AGP, SDK, R8, minificação e redução de recursos preservados.
 
 - AdMob release: unidades reais existentes, somente após informação de idade adulta e UMP permitindo anúncios. Configuração G, não personalizada e sem Publisher First Party ID; sem AD_ID ou permissões AdServices. Não é garantia de fill ou aprovação.
@@ -15,7 +15,7 @@ AGP, SDK, R8, minificação e redução de recursos preservados.
 Na pasta principal, configure Java e Android SDK, emulador dedicado offline, sem conta pessoal:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1 -DeviceTests -DedicatedOfflineEmulator -Serial emulator-5554 -HighestUsedVersionCode 10
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1 -DeviceTests -DedicatedOfflineEmulator -Serial emulator-5554 -HighestUsedVersionCode 11
 ```
 
 Informe o maior código de versão REAL do Play Console, não um valor presumido. O script confere Firebase local, versões, audit, testes unitários Debug e Release, lint, APK, manifesto mesclado, dependências, preflight e regressões selecionadas. Não gera ou envia AAB.
@@ -41,3 +41,12 @@ Referências: https://developers.google.com/admob/android/test-ads ; https://dev
 
 
 A edição de produção e o launcher de debug exigem uma conta autenticada. Apenas os benchmarks instrumentados do motor usam `GameplayLabActivity`, presente exclusivamente no manifesto debug, não exportada, em emulador isolado offline e sem conta Firebase. O teste de Auth emulador valida cadastro por e-mail e conversão de perfil anônimo legado; não cria contas reais. Para validação online, habilite Email/Password e Google no Firebase Authentication e confirme SHA-1/SHA-256 e OAuth para as assinaturas usadas.
+
+
+## Instalação Debug verificável no emulador
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\INSTALAR-DEBUG.ps1 -Serial emulator-5554
+```
+
+Confirme na tela de login e no topo do menu a versão 1.9.2, build 12, DEBUG. O script valida a versão do pacote instalado e compara o SHA-256 com o APK gerado quando o emulador permite ler o arquivo. Não apaga dados nem desinstala o jogo. Durante a partida, valide MENU/cancelar (retoma), pausa/voltar/cancelar (permanece pausado), botão Voltar do Android e confirmação (registra a pontuação e encerra uma única vez).

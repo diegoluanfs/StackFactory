@@ -219,6 +219,7 @@ class HumanPlayBenchmarkTest {
                 endNodes.exact("Ⅱ")?.let { tap(it,rng); SystemClock.sleep(350); val paused=nodes(); if(paused.has("CONTINUAR")) paused.exact("VOLTAR AO MENU")?.let { btn -> tap(btn,rng) } }
             }
             SystemClock.sleep(500)
+            nodes().exact("Sair para o menu")?.let { tap(it,rng); SystemClock.sleep(500) }
             if (nodes().has("JOGAR")) {
                 shell("dumpsys gfxinfo $pkg reset")
                 SystemClock.sleep(5_000)

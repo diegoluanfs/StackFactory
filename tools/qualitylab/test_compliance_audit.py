@@ -10,7 +10,7 @@ META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for ke
 MANIFEST = f'<manifest {NS}>{REMOVALS}<application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
 DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
-GRADLE = 'versionCode = 11\nversionName = "1.9.1"\nisMinifyEnabled = true\nisShrinkResources = true\n'
+GRADLE = 'versionCode = 12\nversionName = "1.9.2"\nisMinifyEnabled = true\nisShrinkResources = true\n'
 
 
 class ComplianceAuditTest(unittest.TestCase):
@@ -70,8 +70,8 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))["no purchase lab in release"])
 
     def test_wrong_version(self):
-        self.write("app/build.gradle.kts", GRADLE.replace("11", "10"))
-        self.assertFalse(dict(audit(self.root))["version 1.9.1 code 11"])
+        self.write("app/build.gradle.kts", GRADLE.replace("12", "11"))
+        self.assertFalse(dict(audit(self.root))["version 1.9.2 code 12"])
 
     def test_missing_audience_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/ads/AdReleasePolicy.kt", "Mode.DEMO")
@@ -84,6 +84,14 @@ class ComplianceAuditTest(unittest.TestCase):
     def test_deletion_owner_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/telemetry/TelemetryDeleteWorker.kt", "")
         self.assertFalse(dict(audit(self.root))["stackfactory/telemetry/TelemetryDeleteWorker.kt"])
+
+    def test_missing_installed_version_label_detected(self):
+        self.write('app/src/main/java/com/diegoluan/stackfactory/AppVersionLabel.kt', 'hardcoded label')
+        self.assertFalse(dict(audit(self.root))['stackfactory/AppVersionLabel.kt'])
+
+    def test_missing_exit_confirmation_detected(self):
+        self.write('app/src/main/java/com/diegoluan/stackfactory/game/GameScreen.kt', 'onClick = { leaveActiveGame() }')
+        self.assertFalse(dict(audit(self.root))['stackfactory/game/GameScreen.kt'])
 
     def test_guest_bypass_detected(self):
         path = 'stackfactory/auth/StackAuthScreen.kt'
@@ -99,7 +107,7 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))['no gameplay lab in release'])
 
     def test_merged_permission_detected(self):
-        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="11" android:versionName="1.9.1" ')
+        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="12" android:versionName="1.9.2" ')
         parsed = ET.fromstring(merged)
         self.assertTrue(all(ok for _, ok in manifest_checks(parsed, merged=True)))
         ET.SubElement(parsed, "uses-permission", {ANDROID+"name": TRACKING_PERMISSIONS[0]})

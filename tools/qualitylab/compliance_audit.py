@@ -41,9 +41,12 @@ TOKEN_CHECKS = {
     "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "AudienceDialog",
         "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
-        "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog"),
+        "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel("),
     "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
-    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g"),
+    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel("),
+    "stackfactory/AppVersionLabel.kt": ("PackageInfoCompat.getLongVersionCode(info)", "info.versionName", "FLAG_DEBUGGABLE", "sf_app_version"),
+    "stackfactory/game/GameScreen.kt": ("GameUiTags.HUD_MENU", "GameUiTags.PAUSE_MENU", "onClick = { requestExitConfirmation() }",
+        "exitConfirmation.restorePaused", "GameExitConfirmationDialog", "onDismissRequest = onCancel", "confirmExitToMenu()"),
     "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)"),
     "stackfactory/telemetry/StatisticsConsentDialog.kt": ("onChoice(true)", "onChoice(false)"),
     "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
@@ -86,7 +89,7 @@ def manifest_checks(manifest, merged=False):
     if merged:
         checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
         checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
-                       manifest.get(ANDROID+"versionCode") == "11" and manifest.get(ANDROID+"versionName") == "1.9.1"))
+                       manifest.get(ANDROID+"versionCode") == "12" and manifest.get(ANDROID+"versionName") == "1.9.2"))
     return checks
 
 
@@ -107,8 +110,8 @@ def audit(root, merged_release_manifest=None):
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
     checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    checks.append(("version 1.9.1 code 11", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["11"] and
-                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.1"]))
+    checks.append(("version 1.9.2 code 12", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["12"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.2"]))
     for key in ("isMinifyEnabled = true", "isShrinkResources = true"):
         checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"

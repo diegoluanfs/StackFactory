@@ -1,6 +1,6 @@
-# StackFactory 1.9.1 — compliance, stability and integrations
+# StackFactory 1.9.2 — compliance, stability and integrations
 
-Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.1 / code 11; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
+Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.2 / code 12; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
 
 ## Implemented
 - Privacy and account deletion accessible before login and in the account menu; email registration, login, password recovery, Google login, mandatory authenticated account and UID-scoped deletion safeguards.
@@ -18,3 +18,8 @@ Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.1 / c
 
 ## Execute
 See INTEGRATION-TESTING.md for offline full local runner and online Firebase DebugView/test ad runner; COMMERCE-ACCEPTANCE.md for genuine checkout acceptance. Keep evidence for this exact commit and signed bundle.
+
+## 1.9.2 gameplay and build identification
+- Installed versionName, versionCode and DEBUG/RELEASE appear in the main menu and authentication screen.
+- The HUD Menu action, paused menu, skill-choice menu and Android Back open the same confirm/cancel dialog while a game is active. Cancellation restores the prior state; confirmation completes the session once and returns to the main menu.
+- Run `INSTALAR-DEBUG.ps1` for a forced debug rebuild, installation and installed-package verification. See `INTEGRATION-TESTING.md`.

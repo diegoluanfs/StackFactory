@@ -64,8 +64,8 @@ function Assert-OfflineEmulator {
 Push-Location $root
 try {
     if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
-    if ($HighestUsedVersionCode -ge 11) { throw 'Play Console already used code 11 or higher. Increment versionCode before generating the AAB.' }
-    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 11 before upload.' }
+    if ($HighestUsedVersionCode -ge 12) { throw 'Play Console already used code 12 or higher. Increment versionCode before generating the AAB.' }
+    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 12 before upload.' }
     if (-not (Test-Path '.\app\google-services.json')) {
         throw 'app/google-services.json is required locally to validate Analytics. Do not commit credentials/configuration.'
     }
@@ -135,7 +135,7 @@ try {
         $prefix = 'com.diegoluan.stackfactory.'
         Run-Step '09-device-preflight' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + $prefix + 'ComplianceDevicePreflightTest'))
         Assert-OfflineEmulator
-        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.GameTechniqueUiTest') | ForEach-Object { $prefix + $_ }
+        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.GameTechniqueUiTest','game.GameExitUiTest','AppVersionUiTest') | ForEach-Object { $prefix + $_ }
         Run-Step '10-device-regression' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + ($classes -join ',')))
     }
     $finalHead = (& git rev-parse HEAD).Trim()

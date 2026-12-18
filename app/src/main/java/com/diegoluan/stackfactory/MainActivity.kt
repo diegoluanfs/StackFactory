@@ -816,15 +816,7 @@ fun StartScreen(
     BackHandler(enabled = accountMenuOpen) {
         if (statsInfoOpen) statsInfoOpen = false else accountMenuOpen = false
     }
-    val versionName = remember(context) {
-        try {
-            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            packageInfo.versionName ?: "1.0"
-        } catch (exception: Exception) {
-            Log.w(LOG_TAG, "Não foi possível obter a versão do aplicativo", exception)
-            "1.0"
-        }
-    }
+
 
     Box(modifier = Modifier.fillMaxSize()) {
         Image(
@@ -968,15 +960,12 @@ fun StartScreen(
                         .padding(10.dp)
                 )
             }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "STACK FACTORY • $versionName",
-                color = Color.White.copy(alpha = 0.38f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.sp
-            )
+            Spacer(Modifier.height(12.dp))
         }
+        AppVersionLabel(
+            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
+                .padding(start = 16.dp, top = 10.dp)
+        )
         // Ao abrir o perfil, tocar fora fecha o painel sem acionar o menu atrás.
         if (accountMenuOpen) {
             Box(

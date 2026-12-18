@@ -403,10 +403,12 @@ class QualityGameplayTest {
                 requireOffline()
                 val ns=nodes()
                 if(ns.has("JOGAR")) break
+                val confirmExit=ns.tagged(GameUiTags.EXIT_CONFIRM) ?: ns.exact("Sair para o menu")
                 val back=if(ns.screen()==QualityPausePolicy.Screen.PAUSED) ns.tagged(GameUiTags.PAUSE_MENU) else ns.exact("VOLTAR AO MENU")
                 val skillDialog=ns.has("Escolha uma habilidade gratuita") || ns.any { it.text.startsWith("NÍVEL ") && it.text.endsWith(" ALCANÇADO!") }
                 val skill=if(skillDialog) cards.mapNotNull { name -> ns.firstOrNull { it.enabled && (it.text==name || (it.clickable && (it.text.startsWith("$name,") || it.text.startsWith("$name\n")))) } }.firstOrNull() else null
                 when {
+                    confirmExit!=null -> tap(confirmExit,rng)
                     back!=null && (ns.screen()==QualityPausePolicy.Screen.FINISHED || ns.screen()==QualityPausePolicy.Screen.PAUSED) -> tap(back,rng)
                     skill!=null -> tap(skill,rng)
                     ns.screen()==QualityPausePolicy.Screen.PLAYING -> ns.pauseControl()?.let { tap(it,rng) }
