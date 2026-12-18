@@ -3,14 +3,17 @@ import unittest
 from pathlib import Path
 from compliance_audit import audit
 
-MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
 <application>
 <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false"/>
 <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+<meta-data android:name="firebase_analytics_collection_deactivated" android:value="true"/>
 <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false"/>
 </application></manifest>'''
 VALUES = '''<resources><bool name="sf_ads_compliance_approved">false</bool>
-<bool name="sf_billing_compliance_approved">false</bool></resources>'''
+<bool name="sf_billing_compliance_approved">false</bool>
+<bool name="sf_telemetry_compliance_approved">false</bool></resources>'''
 
 
 class ComplianceAuditTest(unittest.TestCase):
@@ -22,9 +25,10 @@ class ComplianceAuditTest(unittest.TestCase):
         self.write("app/src/main/AndroidManifest.xml", MANIFEST)
         prefix = "app/src/main/java/com/diegoluan/"
         for name, text in {
-            "stackfactory/MainActivity.kt": "AdReleasePolicy.approved PrivacyCenterButton() onIdentityAvailable",
+            "stackfactory/MainActivity.kt": "AdReleasePolicy.approved PrivacyCenterButton() onIdentityAvailable StackTechniqueButton() telemetryCollectionApproved",
             "stackfactory/auth/StackAuthScreen.kt": "PrivacyCenterButton() onEmail",
             "stackfactory/account/PrivacyCenter.kt": "https://github.com/diegoluanfs/Politicas-de-Privacidade/ https://forms.gle/V2kZ2H2GVbAQAjdr6",
+            "stackfactory/telemetry/StackTelemetry.kt": "sf_telemetry_compliance_approved TelemetryReleasePolicy.canCollect enabled && !isCollectionApproved(app) telemetry_opt_in_v2 KEY_LEGACY_ENABLED",
             "stackfactory/telemetry/TelemetryDeleteWorker.kt": 'inputData.getString("owner_uid") auth.currentUser?.uid != uid',
             "lumis/LumisBilling.kt": "BillingReleasePolicy.approved PurchasePolicy.restorable operationLock.tryLock()",
         }.items():
@@ -37,7 +41,7 @@ class ComplianceAuditTest(unittest.TestCase):
 
     def test_candidate_checks(self):
         result = audit(self.root)
-        self.assertEqual(11, len(result))
+        self.assertEqual(15, len(result))
         self.assertTrue(all(ok for _, ok in result))
 
     def test_ads_activation_is_rejected(self):
@@ -59,3 +63,19 @@ class ComplianceAuditTest(unittest.TestCase):
     def test_analytics_default_change_detected(self):
         self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace('name="firebase_analytics_collection_enabled" android:value="false"', 'name="firebase_analytics_collection_enabled" android:value="true"'))
         self.assertFalse(dict(audit(self.root))["firebase_analytics_collection_enabled defaults off"])
+
+    def test_telemetry_activation_is_rejected(self):
+        self.write("app/src/main/res/values/compliance.xml", VALUES.replace('name="sf_telemetry_compliance_approved">false', 'name="sf_telemetry_compliance_approved">true'))
+        self.assertFalse(dict(audit(self.root))["sf_telemetry_compliance_approved held"])
+
+    def test_adid_merge_removal_is_required(self):
+        self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace(' tools:node="remove"', ''))
+        self.assertFalse(dict(audit(self.root))["advertising ID permission removed in merge"])
+
+    def test_analytics_hard_deactivation_is_required(self):
+        self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace('name="firebase_analytics_collection_deactivated" android:value="true"', 'name="firebase_analytics_collection_deactivated" android:value="false"'))
+        self.assertFalse(dict(audit(self.root))["firebase analytics hard deactivation"])
+
+    def test_missing_telemetry_release_gate_is_detected(self):
+        self.write("app/src/main/java/com/diegoluan/stackfactory/telemetry/StackTelemetry.kt", "")
+        self.assertFalse(dict(audit(self.root))["stackfactory/telemetry/StackTelemetry.kt"])

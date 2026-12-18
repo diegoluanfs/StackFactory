@@ -5,6 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
 
 
 def audit(root):
@@ -12,7 +13,7 @@ def audit(root):
     values = ET.parse(root / "app/src/main/res/values/compliance.xml").getroot()
     manifest = ET.parse(root / "app/src/main/AndroidManifest.xml").getroot()
     checks = []
-    for key in ("sf_ads_compliance_approved", "sf_billing_compliance_approved"):
+    for key in ("sf_ads_compliance_approved", "sf_billing_compliance_approved", "sf_telemetry_compliance_approved"):
         matches = [n for n in values.findall("bool") if n.get("name") == key]
         checks.append((key + " held", len(matches) == 1 and (matches[0].text or "").strip() == "false"))
     application = manifest.find("application")
@@ -21,15 +22,24 @@ def audit(root):
                 "google_analytics_adid_collection_enabled"):
         matches = [n for n in application.findall("meta-data") if n.get(ANDROID + "name") == key] if application is not None else []
         checks.append((key + " defaults off", len(matches) == 1 and matches[0].get(ANDROID + "value") == "false"))
+    hard_analytics = [n for n in application.findall("meta-data") if
+                      n.get(ANDROID + "name") == "firebase_analytics_collection_deactivated"] if application is not None else []
+    checks.append(("firebase analytics hard deactivation", len(hard_analytics) == 1 and
+                   hard_analytics[0].get(ANDROID + "value") == "true"))
+    adid = [n for n in manifest.findall("uses-permission") if
+            n.get(ANDROID + "name") == "com.google.android.gms.permission.AD_ID"]
+    checks.append(("advertising ID permission removed in merge", len(adid) == 1 and
+                   adid[0].get(TOOLS + "node") == "remove"))
     # This is only the source manifest; merged release manifest requires manual review.
     permissions = {n.get(ANDROID + "name") for n in manifest.findall("uses-permission")}
     checks.append(("no precise/coarse GPS permission in source manifest",
                    not permissions.intersection({"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"})))
     base = root / "app/src/main/java/com/diegoluan"
     for relative, tokens in {
-        "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "onIdentityAvailable"),
+        "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "onIdentityAvailable", "StackTechniqueButton()", "telemetryCollectionApproved"),
         "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
         "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
+        "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect", "enabled && !isCollectionApproved(app)", "telemetry_opt_in_v2", "KEY_LEGACY_ENABLED"),
         "stackfactory/telemetry/TelemetryDeleteWorker.kt": ('inputData.getString("owner_uid")', "auth.currentUser?.uid != uid"),
         "lumis/LumisBilling.kt": ("BillingReleasePolicy.approved", "PurchasePolicy.restorable", "operationLock.tryLock()"),
     }.items():

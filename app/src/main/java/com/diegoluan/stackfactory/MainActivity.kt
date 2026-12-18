@@ -102,6 +102,7 @@ import com.diegoluan.stackfactory.playgames.PlayGamesController
 import com.diegoluan.stackfactory.daily.DailyMission
 import com.diegoluan.stackfactory.daily.DailyMissionManager
 import com.diegoluan.stackfactory.game.GameScreen
+import com.diegoluan.stackfactory.game.StackTechniqueButton
 import com.diegoluan.stackfactory.notifications.MissionReminderScheduler
 import com.diegoluan.stackfactory.ui.theme.StackFactoryTheme
 import kotlinx.coroutines.delay
@@ -492,6 +493,8 @@ private fun StackFactoryApp(
     var playing by remember { mutableStateOf(false) }
     var avatarOpen by remember { mutableStateOf(false) }
     var telemetryEnabled by remember { mutableStateOf(StackTelemetry.isEnabled(context)) }
+    val telemetryCollectionApproved = StackTelemetry.isCollectionApproved(context)
+    var telemetryStoredOptIn by remember { mutableStateOf(StackTelemetry.hasStoredOptIn(context)) }
     var musicEnabled by remember { mutableStateOf(audioController.musicEnabled) }
     var effectsEnabled by remember { mutableStateOf(audioController.effectsEnabled) }
     var mission by remember(missionManager) { mutableStateOf(missionManager.today()) }
@@ -655,10 +658,13 @@ private fun StackFactoryApp(
             onStartGame = { startGame() },
             onOpenAvatar = { avatarOpen = true },
             telemetryEnabled = telemetryEnabled,
+            telemetryCollectionApproved = telemetryCollectionApproved,
+            telemetryStoredOptIn = telemetryStoredOptIn,
             onTelemetryToggle = {
-                telemetryEnabled = !telemetryEnabled
-                optionalOperation("telemetry preference") { StackTelemetry.setEnabled(context, telemetryEnabled) }
+                val requested = telemetryCollectionApproved && !telemetryEnabled
+                optionalOperation("telemetry preference") { StackTelemetry.setEnabled(context, requested) }
                 telemetryEnabled = StackTelemetry.isEnabled(context)
+                telemetryStoredOptIn = StackTelemetry.hasStoredOptIn(context)
             },
             showBanner = adsReady,
             showPrivacyOptions = privacyRequired,
@@ -694,7 +700,7 @@ fun StartScreen(
     streak: Int,
     onStartGame: () -> Unit,
     onOpenAvatar: () -> Unit = {},
-    telemetryEnabled: Boolean = true,
+    telemetryEnabled: Boolean = false,
     onTelemetryToggle: () -> Unit = {},
     checkInState: CheckInState? = null,
     lumisState: LumisSnapshot? = null,
@@ -713,9 +719,11 @@ fun StartScreen(
     onMusicToggle: () -> Unit = {},
     onEffectsToggle: () -> Unit = {},
     coreView: CoreView = CoreView(CoreStatus.VISITOR),
-    onCoreRefresh: () -> Unit = {}
+    onCoreRefresh: () -> Unit = {},
+    telemetryCollectionApproved: Boolean = false,
+    telemetryStoredOptIn: Boolean = false
 ) {
-    val primaryColor = Color(0xFF2563EB)
+    val primaryColor = Color(0xFF1A6786)
     val context = LocalContext.current
 
     val bannerHeight = if (showBanner) bannerHeightDp(context, with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1)) else 0
@@ -778,7 +786,7 @@ fun StartScreen(
             )
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "Construa. Equilibre. Supere seu recorde.",
+                text = "Calcule o encaixe. Escolha suas habilidades. Supere seu recorde.",
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -809,11 +817,12 @@ fun StartScreen(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "Toque para começar",
+                text = "Desafio de precisão e tempo de reação",
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp
             )
-            Spacer(Modifier.height(28.dp))
+            StackTechniqueButton()
+            Spacer(Modifier.height(20.dp))
 
             DailyMissionCard(mission = mission, streak = streak)
             if (lumisState != null) {
@@ -1001,63 +1010,74 @@ fun StartScreen(
                         enabled = effectsEnabled,
                         onToggle = { if (it != effectsEnabled) onEffectsToggle() }
                     )
-                    MenuPreferenceToggle(
-                        symbol = "▤",
-                        title = "Estatísticas",
-                        enabled = telemetryEnabled,
-                        onToggle = { if (it != telemetryEnabled) onTelemetryToggle() },
-                        info = {
-                            Box {
-                                Box(
-                                    modifier = Modifier.size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF293D5A))
-                                        .border(1.dp, Color(0xFF5EC8E9).copy(alpha = 0.55f), CircleShape)
-                                        .clickable { statsInfoOpen = !statsInfoOpen }
-                                        .semantics {
-                                            role = Role.Button
-                                            contentDescription = "Sobre as estatísticas e privacidade"
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("?", color = Color(0xFFB7EDFF), fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold)
-                                }
-                                DropdownMenu(
-                                    expanded = statsInfoOpen,
-                                    onDismissRequest = { statsInfoOpen = false },
-                                    modifier = Modifier.width(accountMenuWidth)
-                                        .background(Color(0xFF14243F))
-                                ) {
-                                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                                        Text("Sobre as estatísticas", color = Color.White,
-                                            fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.height(7.dp))
-                                        Text(
-                                            "Quando ativadas, registram dados de uso, partidas e " +
-                                                "informações do dispositivo para analisar e melhorar o jogo. " +
-                                                "Você pode desativar a coleta a qualquer momento. " +
-                                                "O backup do progresso é independente desta opção.",
-                                            color = Color.White.copy(alpha = 0.83f),
-                                            fontSize = 12.sp,
-                                            lineHeight = 18.sp
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            "Entendi",
-                                            color = Color(0xFF76E5FF),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.align(Alignment.End)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { statsInfoOpen = false }
-                                                .padding(9.dp)
-                                        )
+                    if (telemetryCollectionApproved) {
+                        MenuPreferenceToggle(
+                            symbol = "▤",
+                            title = "Estatísticas",
+                            enabled = telemetryEnabled,
+                            onToggle = { if (it != telemetryEnabled) onTelemetryToggle() },
+                            info = {
+                                Box {
+                                    Box(
+                                        modifier = Modifier.size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF293D5A))
+                                            .border(1.dp, Color(0xFF5EC8E9).copy(alpha = 0.55f), CircleShape)
+                                            .clickable { statsInfoOpen = !statsInfoOpen }
+                                            .semantics {
+                                                role = Role.Button
+                                                contentDescription = "Sobre as estatísticas e privacidade"
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("?", color = Color(0xFFB7EDFF), fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold)
+                                    }
+                                    DropdownMenu(
+                                        expanded = statsInfoOpen,
+                                        onDismissRequest = { statsInfoOpen = false },
+                                        modifier = Modifier.width(accountMenuWidth)
+                                            .background(Color(0xFF14243F))
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                            Text("Sobre as estatísticas", color = Color.White,
+                                                fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.height(7.dp))
+                                            Text(
+                                                "Quando ativadas, registram dados de uso, partidas e " +
+                                                    "informações do dispositivo para analisar e melhorar o jogo. " +
+                                                    "Você pode desativar a coleta a qualquer momento. " +
+                                                    "O backup do progresso é independente desta opção.",
+                                                color = Color.White.copy(alpha = 0.83f),
+                                                fontSize = 12.sp,
+                                                lineHeight = 18.sp
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            Text(
+                                                "Entendi",
+                                                color = Color(0xFF76E5FF),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.align(Alignment.End)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { statsInfoOpen = false }
+                                                    .padding(9.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        )
+                    } else {
+                        Text("Estatísticas opcionais pausadas nesta versão. O progresso e o jogo offline não dependem dessa coleta.",
+                            color = Color(0xFFBAC8DB), fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 8.dp))
+                        if (telemetryStoredOptIn) {
+                            TextButton(onClick = onTelemetryToggle) {
+                                Text("Revogar preferência anterior", color = Color(0xFFB7EDFF))
+                            }
                         }
-                    )
+                    }
                 }
             }
         }

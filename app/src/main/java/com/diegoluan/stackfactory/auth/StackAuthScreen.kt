@@ -66,13 +66,21 @@ fun StackAuthGate(controller: StackAuthController, content: @Composable () -> Un
 
 @Composable
 private fun StackFactorySplash() {
-    Box(Modifier.fillMaxSize().background(Color(0xFF070A1A)), contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(R.drawable.stackfactory_arte_abertura),
-            contentDescription = "StackFactory — abertura",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit
-        )
+    Box(Modifier.fillMaxSize().background(Color(0xFF081019)).safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(
+                painter = painterResource(R.drawable.stackfactory_arte_abertura),
+                contentDescription = null,
+                modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().heightIn(max = 280.dp),
+                contentScale = ContentScale.Fit
+            )
+            Text("STACK FACTORY", color = Color.White, fontWeight = FontWeight.Black,
+                fontSize = 26.sp, letterSpacing = 2.sp, textAlign = TextAlign.Center)
+            Text("Precisão e estratégia", color = Color(0xFF74D7E4),
+                fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -108,9 +116,9 @@ internal fun StackLoginContent(
                 Modifier.fillMaxWidth().height(172.dp).clip(RoundedCornerShape(18.dp)),
                 contentScale = ContentScale.Fit)
             Text("STACK FACTORY", color = cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 2.sp)
-            Text("Sua próxima conquista", color = Color.White, fontWeight = FontWeight.Bold,
+            Text("Precisão em cada bloco", color = Color.White, fontWeight = FontWeight.Bold,
                 fontSize = 26.sp, textAlign = TextAlign.Center)
-            Text("Entre com Google para usar sua conta ou comece como visitante.", color = muted,
+            Text("Jogue offline ou entre na sua conta para acessar os recursos vinculados ao perfil.", color = muted,
                 fontSize = 14.sp, textAlign = TextAlign.Center)
             Column(Modifier.fillMaxWidth().background(Color(0xFF132139), RoundedCornerShape(20.dp))
                 .border(1.dp, Color(0xFF304560), RoundedCornerShape(20.dp)).padding(16.dp),
@@ -145,7 +153,7 @@ internal fun StackLoginContent(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sf_login_keep_guest")) { Text("Permanecer como visitante", color = Color.White) }
                 }
             }
-            Text("O login não ativa estatísticas opcionais nem altera o saldo local de Lumis.",
+            Text("O modo offline não exige conta. O login não ativa estatísticas opcionais.",
                 color = muted, fontSize = 12.sp, textAlign = TextAlign.Center)
             PrivacyCenterButton()
         }

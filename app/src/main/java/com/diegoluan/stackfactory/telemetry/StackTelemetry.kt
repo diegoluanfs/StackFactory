@@ -11,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.diegoluan.stackfactory.R
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -29,7 +30,8 @@ import java.util.concurrent.TimeUnit
 object StackTelemetry {
     private const val TAG = "StackTelemetry"
     private const val PREFS = "stackfactory_telemetry_settings"
-    private const val KEY_ENABLED = "telemetry_opt_in"
+    private const val KEY_ENABLED = "telemetry_opt_in_v2"
+    private const val KEY_LEGACY_ENABLED = "telemetry_opt_in"
     private const val KEY_OPEN_GAME = "unfinished_game"
     private const val SYNC_NAME = "stackfactory_telemetry_upload"
     private const val DELETE_NAME = "stackfactory_telemetry_delete"
@@ -53,6 +55,7 @@ object StackTelemetry {
         val enabled = isEnabled(app)
         applyAnalyticsCollection(app, enabled)
         applyCrashCollection(app, enabled)
+        if (!enabled) runCatching { WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME) }
         if (remoteDeletionPending(app)) scheduleRemoteDeletion(app)
 
         // Partida perdida ao encerrar o processo: registra como interrompida,
@@ -68,20 +71,33 @@ object StackTelemetry {
         }
     }
 
+    fun isCollectionApproved(context: Context): Boolean =
+        context.resources.getBoolean(R.bool.sf_telemetry_compliance_approved)
+
+    fun hasStoredOptIn(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_ENABLED, false) || prefs.getBoolean(KEY_LEGACY_ENABLED, false)
+    }
+
     fun isEnabled(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, false)
+        TelemetryReleasePolicy.canCollect(isCollectionApproved(context),
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, false))
 
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         val app = context.applicationContext
+        // Uniform hold for all users. A legacy opt-in never enables new collection.
+        if (enabled && !isCollectionApproved(app)) return
         initialize(app)
-        if (enabled == isEnabled(app)) return
+        if (enabled && isEnabled(app)) return
+        if (!enabled && !hasStoredOptIn(app)) return
         // Offline opt-out clears local events but cannot invent a remote owner.
         val pending = readDeletionQueue(app)
         val updated = if (!enabled) pending.request(currentUid()) else pending
         if (!app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_ENABLED, enabled)
+                .remove(KEY_LEGACY_ENABLED)
                 .putStringSet(KEY_DELETE_OWNERS, updated.owners)
                 .putBoolean(KEY_UNRESOLVED_LEGACY, updated.unresolvedLegacy)
                 .remove(KEY_DELETE_REMOTE)
@@ -215,6 +231,7 @@ object StackTelemetry {
         value: Int,
         detail: String = ""
     ) {
+        if (!isEnabled(context)) return
         val event = TelemetryRecord(
             id = newId(),
             type = type,

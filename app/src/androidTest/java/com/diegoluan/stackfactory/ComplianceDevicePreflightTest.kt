@@ -7,8 +7,10 @@ import android.net.NetworkCapabilities
 import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.diegoluan.stackfactory.telemetry.StackTelemetry
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,6 +27,16 @@ class ComplianceDevicePreflightTest {
             context.getSystemService(PowerManager::class.java)?.isInteractive == true)
         assertTrue("Unlock the dedicated emulator before running UI tests",
             context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false)
+    }
+
+    @Test
+    fun heldTelemetryRejectsNewOptIn() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val previous = StackTelemetry.hasStoredOptIn(context)
+        assertFalse(StackTelemetry.isCollectionApproved(context))
+        StackTelemetry.setEnabled(context, true)
+        assertFalse(StackTelemetry.isEnabled(context))
+        assertEquals(previous, StackTelemetry.hasStoredOptIn(context))
     }
 
     @Test
