@@ -9,7 +9,8 @@ internal object AdDiagnostics {
         Log.d("StackFactoryAds", "$format | $action $details")
     }
 
-    fun paid(format: String, value: AdValue) {
+    fun paid(format: String, value: AdValue, demo: Boolean = false) {
+        if (demo) { event(format, "demo_paid_ignored"); return }
         // Valor por evento em micros da moeda informada pelo próprio SDK.
         // Nunca tratar esse valor como saldo disponível nem somar moedas diferentes.
         Log.d(

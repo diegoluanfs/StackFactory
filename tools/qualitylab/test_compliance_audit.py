@@ -11,6 +11,9 @@ MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/androi
 <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true"/>
 <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false"/>
 </application></manifest>'''
+DEBUG_MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" tools:replace="android:value"/>
+<activity android:name="com.diegoluan.stackfactory.integration.PurchaseLabActivity"/></application></manifest>'''
 VALUES = '''<resources><bool name="sf_ads_compliance_approved">false</bool>
 <bool name="sf_billing_compliance_approved">false</bool>
 <bool name="sf_telemetry_compliance_approved">false</bool></resources>'''
@@ -23,12 +26,16 @@ class ComplianceAuditTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.write("app/src/main/res/values/compliance.xml", VALUES)
         self.write("app/src/main/AndroidManifest.xml", MANIFEST)
+        self.write("app/src/debug/AndroidManifest.xml", DEBUG_MANIFEST)
         prefix = "app/src/main/java/com/diegoluan/"
         for name, text in {
+            "stackfactory/integration/DebugIntegrationMode.kt": "FLAG_DEBUGGABLE debuggable && requested selection == null",
+            "stackfactory/ads/AdReleasePolicy.kt": "if (debuggable) Mode.DEMO Mode.OFF",
+            "stackfactory/ads/AdConfig.kt": "Mode.DEMO ca-app-pub-3940256099942544/9214589741 ca-app-pub-3940256099942544/1033173712 ca-app-pub-3940256099942544/5224354917",
             "stackfactory/MainActivity.kt": "AdReleasePolicy.approved PrivacyCenterButton() onIdentityAvailable StackTechniqueButton() telemetryCollectionApproved",
             "stackfactory/auth/StackAuthScreen.kt": "PrivacyCenterButton() onEmail",
             "stackfactory/account/PrivacyCenter.kt": "https://github.com/diegoluanfs/Politicas-de-Privacidade/ https://forms.gle/V2kZ2H2GVbAQAjdr6",
-            "stackfactory/telemetry/StackTelemetry.kt": "sf_telemetry_compliance_approved TelemetryReleasePolicy.canCollect enabled && !isCollectionApproved(app) telemetry_opt_in_v2 KEY_LEGACY_ENABLED",
+            "stackfactory/telemetry/StackTelemetry.kt": "sf_telemetry_compliance_approved TelemetryReleasePolicy.canCollect enabled && !isCollectionApproved(app) telemetry_opt_in_v2 KEY_LEGACY_ENABLED StackTelemetryTest DebugIntegrationMode.telemetry(app) || !isEnabled(app)",
             "stackfactory/telemetry/TelemetryDeleteWorker.kt": 'inputData.getString("owner_uid") auth.currentUser?.uid != uid',
             "lumis/LumisBilling.kt": "BillingReleasePolicy.approved PurchasePolicy.restorable operationLock.tryLock()",
         }.items():
@@ -41,7 +48,7 @@ class ComplianceAuditTest(unittest.TestCase):
 
     def test_candidate_checks(self):
         result = audit(self.root)
-        self.assertEqual(15, len(result))
+        self.assertEqual(20, len(result))
         self.assertTrue(all(ok for _, ok in result))
 
     def test_ads_activation_is_rejected(self):
@@ -79,3 +86,11 @@ class ComplianceAuditTest(unittest.TestCase):
     def test_missing_telemetry_release_gate_is_detected(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/telemetry/StackTelemetry.kt", "")
         self.assertFalse(dict(audit(self.root))["stackfactory/telemetry/StackTelemetry.kt"])
+
+    def test_debug_manifest_rejects_non_demo_ad_id(self):
+        self.write("app/src/debug/AndroidManifest.xml", DEBUG_MANIFEST.replace("3940256099942544", "1111111111111111"))
+        self.assertFalse(dict(audit(self.root))["debug manifest uses official demo AdMob app ID"])
+
+    def test_purchase_lab_in_release_manifest_is_detected(self):
+        self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace("</application>", '<activity android:name="com.diegoluan.stackfactory.integration.PurchaseLabActivity"/></application>'))
+        self.assertFalse(dict(audit(self.root))["purchase simulation activity debug only"])

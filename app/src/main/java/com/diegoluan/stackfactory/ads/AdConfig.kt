@@ -1,20 +1,25 @@
-
 package com.diegoluan.stackfactory.ads
 
+import android.content.Context
+
 internal object AdConfig {
+    enum class Format { BANNER, INTERSTITIAL, REWARDED }
 
-    // Banner - Menu principal
-    const val BANNER_UNIT_ID =
-        "ca-app-pub-9294489692358309/1370783722"
+    fun unit(mode: AdReleasePolicy.Mode, format: Format): String? = when (mode) {
+        AdReleasePolicy.Mode.OFF -> null
+        AdReleasePolicy.Mode.DEMO -> when (format) {
+            Format.BANNER -> "ca-app-pub-3940256099942544/9214589741"
+            Format.INTERSTITIAL -> "ca-app-pub-3940256099942544/1033173712"
+            Format.REWARDED -> "ca-app-pub-3940256099942544/5224354917"
+        }
+        AdReleasePolicy.Mode.PRODUCTION -> when (format) {
+            Format.BANNER -> "ca-app-pub-9294489692358309/1370783722"
+            Format.INTERSTITIAL -> "ca-app-pub-9294489692358309/6431538717"
+            Format.REWARDED -> "ca-app-pub-9294489692358309/6331035166"
+        }
+    }
 
-    // Intersticial - Entre partidas
-    const val INTERSTITIAL_UNIT_ID =
-        "ca-app-pub-9294489692358309/6431538717"
+    fun unit(context: Context, format: Format): String? = unit(AdReleasePolicy.mode(context), format)
 
-    // Premiado - Habilidades e recuperação
-    const val REWARDED_UNIT_ID =
-        "ca-app-pub-9294489692358309/6331035166"
-
-    // Exibir intersticial a cada 3 partidas
     const val GAMES_BETWEEN_ADS = 3
 }

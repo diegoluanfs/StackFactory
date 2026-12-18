@@ -35,12 +35,13 @@ fun bannerHeightDp(context: Context, widthDp: Int): Int =
 fun BannerAd(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     if (!AdReleasePolicy.approved(context)) return
+    val unitId = AdConfig.unit(context, AdConfig.Format.BANNER) ?: return
     val lifecycleOwner = LocalLifecycleOwner.current
     val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1).coerceAtLeast(1)
     var failedLoads by remember { mutableIntStateOf(0) }
     val adView = remember(context, widthDp) {
         AdView(context).apply {
-            adUnitId = AdConfig.BANNER_UNIT_ID
+            adUnitId = unitId
             setAdSize(AdSize.getLargeAnchoredAdaptiveBannerAdSize(context, widthDp))
             adListener = object : AdListener() {
                 override fun onAdLoaded() {
@@ -55,7 +56,7 @@ fun BannerAd(modifier: Modifier = Modifier) {
                     AdDiagnostics.event("banner", "impression")
                 }
             }
-            setOnPaidEventListener { value -> AdDiagnostics.paid("banner", value) }
+            setOnPaidEventListener { value -> AdDiagnostics.paid("banner", value, AdReleasePolicy.isDemo(context)) }
         }
     }
 

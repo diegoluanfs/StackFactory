@@ -53,6 +53,7 @@ import androidx.compose.runtime.key
 import com.diegoluan.lumis.CoreView
 import com.diegoluan.lumis.CoreStatus
 import com.diegoluan.lumis.CoreProfileCard
+import com.diegoluan.lumis.LumisStoreCard
 import com.diegoluan.lumis.LumisIsolation
 import com.diegoluan.lumis.rememberCoreProfile
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,6 +83,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.diegoluan.stackfactory.ads.RewardedAdManager
 import com.diegoluan.stackfactory.ads.AdManager
 import com.diegoluan.stackfactory.ads.AdReleasePolicy
+import com.diegoluan.stackfactory.integration.DebugIntegrationMode
 import com.diegoluan.stackfactory.ads.BannerAd
 import com.diegoluan.stackfactory.ads.bannerHeightDp
 import com.diegoluan.stackfactory.audio.GameAudioController
@@ -162,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DebugIntegrationMode.configure(this, intent.getBooleanExtra(DebugIntegrationMode.EXTRA_ADS, false),
+            intent.getBooleanExtra(DebugIntegrationMode.EXTRA_TELEMETRY, false))
         // Do not install production App Check in the isolated debug lab.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             optionalOperation("Lumis App Check") { com.diegoluan.lumis.initializeLumisAppCheck(this) }
@@ -330,6 +334,11 @@ class MainActivity : ComponentActivity() {
         if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (!isUiActive() || consentRequested) return
         consentRequested = true
+        if (AdReleasePolicy.isDemo(this)) {
+            privacyRequired = false
+            updateAdsAvailability()
+            return
+        }
         try {
             val info = UserMessagingPlatform.getConsentInformation(this)
             val params = ConsentRequestParameters.Builder().build()
@@ -373,6 +382,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPrivacyOptions() {
+        if (AdReleasePolicy.isDemo(this)) return
         if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (!isUiActive() || privacyFormActive) return
         privacyFormActive = true
@@ -402,9 +412,10 @@ class MainActivity : ComponentActivity() {
 
     private fun updateAdsAvailability() {
         if (!AdReleasePolicy.approved(this)) { disableAds(); return }
-        if (isFinishing || isDestroyed || privacyFormActive || !adsConsentConfirmed) return
+        val demo = AdReleasePolicy.isDemo(this)
+        if (isFinishing || isDestroyed || privacyFormActive || (!demo && !adsConsentConfirmed)) return
         try {
-            if (!AdReleasePolicy.canLoad(AdReleasePolicy.approved(this), adsConsentConfirmed,
+            if (!demo && !AdReleasePolicy.canLoad(AdReleasePolicy.approved(this), adsConsentConfirmed,
                     UserMessagingPlatform.getConsentInformation(this).canRequestAds())) {
                 disableAds()
                 return
@@ -862,6 +873,19 @@ fun StartScreen(
             }
             Spacer(Modifier.height(14.dp))
 
+            if (DebugIntegrationMode.ads(context) || DebugIntegrationMode.telemetry(context)) {
+                Text("AMBIENTE DE TESTE • " +
+                    (if (DebugIntegrationMode.ads(context)) "Anúncios demo " else "") +
+                    (if (DebugIntegrationMode.telemetry(context)) "Eventos locais" else ""),
+                    color = Color.White, fontSize = 12.sp)
+            }
+            if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                (DebugIntegrationMode.ads(context) || DebugIntegrationMode.telemetry(context))) {
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    context.startActivity(android.content.Intent().setClassName(context,
+                        "com.diegoluan.stackfactory.integration.PurchaseLabActivity"))
+                }) { Text("Laboratório de compras (sem dinheiro)") }
+            }
             PrivacyCenterButton()
             if (showPrivacyOptions) {
                 Text(
@@ -959,6 +983,7 @@ fun StartScreen(
                     Text(accountLabel, color = Color.White, fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                     CoreProfileCard(coreView, onCoreRefresh)
+                    LumisStoreCard(onCoreRefresh)
                     Spacer(Modifier.height(8.dp))
                     if (referralUid != null) {
                         ProfileMenuAction(

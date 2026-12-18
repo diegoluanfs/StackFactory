@@ -29,6 +29,7 @@ class RewardedAdManager(
 
     fun load() {
         if (!AdReleasePolicy.approved(activity)) { clear(); return }
+        val unitId = AdConfig.unit(activity, AdConfig.Format.REWARDED) ?: return
         enabled = true // MainActivity só chama após aprovação do UMP.
         if (loading || showing || activity.isFinishing || activity.isDestroyed) return
         if (rewarded != null && !expired()) return
@@ -40,7 +41,7 @@ class RewardedAdManager(
         AdDiagnostics.event("rewarded", "request")
         RewardedAd.load(
             activity,
-            AdConfig.REWARDED_UNIT_ID,
+            unitId,
             AdRequest.Builder().build(),
             object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) {
@@ -50,7 +51,7 @@ class RewardedAdManager(
                     loadedAt = SystemClock.elapsedRealtime()
                     rewarded = ad
                     ad.setOnPaidEventListener { value ->
-                        AdDiagnostics.paid("rewarded", value)
+                        AdDiagnostics.paid("rewarded", value, AdReleasePolicy.isDemo(activity))
                     }
                     AdDiagnostics.event("rewarded", "loaded")
                 }

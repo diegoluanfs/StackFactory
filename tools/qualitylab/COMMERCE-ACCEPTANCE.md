@@ -1,6 +1,6 @@
 # Lumis Core and Google Play Billing — release acceptance
 
-Status: HOLD. Production branch is not modified. The active MainActivity uses CoreProfileCard (read-only); UniversalAvatar contains a legacy commerce dialog but is not mounted in that path. Candidate deliberately does not activate new paid purchases or restoration; do not treat dependency presence as proof of availability. Local Lumis cosmetic purchases with earned units remain separate.
+Status: HOLD. Production branch is not modified. MainActivity mounts LumisStoreCard alongside the read-only CoreProfileCard. It renders a fresh server catalog, purchase and restore when the production policy is approved. The default commercial flag remains false. Debug provides an independent simulated purchase lab; this is not Play checkout acceptance. Local Lumis cosmetic purchases with earned units remain separate.
 
 ## Backend prerequisites (not implemented or deployed here)
 - Locate the authoritative deployed Lumis Core service and confirm Firebase project, UID and app membership. No backend code is present in the StackFactory repository.
@@ -18,7 +18,7 @@ Use a signed internal-track candidate, license test account and non-admin Fireba
 4. Verify backend grants and acknowledgement, test refund/revocation handling, and ensure no local grant from a cache or pending purchase. Verify shared cosmetic entitlement in CozyPaws with the same UID.
 5. Check reviewer account access without personal accounts or payment, and verify real UI routes and supported products. Do not expose a hidden reviewer-only feature.
 6. Reconcile Play Console Data Safety (purchase history, applicable user IDs and purposes) and IARC with actual behavior across distributed builds. Do not infer availability from the library alone.
-7. Only after acceptance, plan any genuine UI activation and change sf_billing_compliance_approved. A true resource alone does not mount a store. Do not ship solely to bypass policy review.
+7. Only after acceptance, enable the already-mounted genuine store via sf_billing_compliance_approved in an authorized build. The new store still requires an authenticated non-anonymous UID and a fresh server catalog. Do not ship solely to bypass policy review.
 
 References:
 https://developer.android.com/google/play/billing/integrate

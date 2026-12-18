@@ -1,16 +1,27 @@
 package com.diegoluan.stackfactory.ads
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.diegoluan.stackfactory.R
+import com.diegoluan.stackfactory.integration.DebugIntegrationMode
 
-/**
- * Uniform release hold, not a reviewer or age bypass. No ad requests until
- * the actual audience, SDKs and applicable data restrictions are validated.
- * This gate does not certify that dependency startup collects no data.
- */
+/** Debug can request official demo units only. Release always requires approval and consent. */
 internal object AdReleasePolicy {
-    fun approved(context: Context): Boolean =
+    enum class Mode { OFF, DEMO, PRODUCTION }
+
+    fun mode(debuggable: Boolean, testRequested: Boolean, releaseApproved: Boolean): Mode =
+        if (debuggable) {
+            if (testRequested) Mode.DEMO else Mode.OFF
+        } else if (releaseApproved) Mode.PRODUCTION else Mode.OFF
+
+    fun mode(context: Context): Mode = mode(
+        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        DebugIntegrationMode.ads(context),
         context.resources.getBoolean(R.bool.sf_ads_compliance_approved)
+    )
+
+    fun approved(context: Context) = mode(context) != Mode.OFF
+    fun isDemo(context: Context) = mode(context) == Mode.DEMO
 
     fun canLoad(approved: Boolean, consentConfirmed: Boolean, sdkAllowsAds: Boolean): Boolean =
         approved && consentConfirmed && sdkAllowsAds

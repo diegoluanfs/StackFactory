@@ -1,6 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:networkSecurityConfig="@xml/economy_lab_network_security">
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" tools:replace="android:value" />
+        <activity android:name="com.diegoluan.stackfactory.integration.PurchaseLabActivity"
+            android:exported="true" android:label="Compras simuladas (Debug)" />
         <activity android:name="com.diegoluan.stackfactory.economylab.WorkerLabActivity" android:exported="true" android:launchMode="singleTask" android:label="Worker Lab (Debug)" />
         <activity android:name="com.diegoluan.stackfactory.economylab.RevenueLabActivity" android:exported="true" android:label="Revenue Lab (Offline Debug)" />
         <activity android:name="com.diegoluan.stackfactory.economylab.FactoryEmpireActivity" android:exported="true" android:launchMode="singleTask" android:label="Factory Empire (Debug)" />

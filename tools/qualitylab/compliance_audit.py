@@ -34,12 +34,26 @@ def audit(root):
     permissions = {n.get(ANDROID + "name") for n in manifest.findall("uses-permission")}
     checks.append(("no precise/coarse GPS permission in source manifest",
                    not permissions.intersection({"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"})))
+    debug_manifest = root / "app/src/debug/AndroidManifest.xml"
+    debug_application = ET.parse(debug_manifest).getroot().find("application") if debug_manifest.is_file() else None
+    demo_id = [n for n in debug_application.findall("meta-data")
+               if n.get(ANDROID + "name") == "com.google.android.gms.ads.APPLICATION_ID"] if debug_application is not None else []
+    checks.append(("debug manifest uses official demo AdMob app ID", len(demo_id) == 1 and
+                   demo_id[0].get(ANDROID + "value") == "ca-app-pub-3940256099942544~3347511713" and
+                   demo_id[0].get(TOOLS + "replace") == "android:value"))
+    lab_activity = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
+    checks.append(("purchase simulation activity debug only", debug_application is not None and
+                   any(n.get(ANDROID + "name") == lab_activity for n in debug_application.findall("activity")) and
+                   not any(n.get(ANDROID + "name") == lab_activity for n in application.findall("activity"))))
     base = root / "app/src/main/java/com/diegoluan"
     for relative, tokens in {
+        "stackfactory/integration/DebugIntegrationMode.kt": ("FLAG_DEBUGGABLE", "debuggable && requested", "selection == null"),
+        "stackfactory/ads/AdReleasePolicy.kt": ("if (debuggable)", "Mode.DEMO", "Mode.OFF"),
+        "stackfactory/ads/AdConfig.kt": ("Mode.DEMO", "ca-app-pub-3940256099942544/9214589741", "ca-app-pub-3940256099942544/1033173712", "ca-app-pub-3940256099942544/5224354917"),
         "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "onIdentityAvailable", "StackTechniqueButton()", "telemetryCollectionApproved"),
         "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
         "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
-        "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect", "enabled && !isCollectionApproved(app)", "telemetry_opt_in_v2", "KEY_LEGACY_ENABLED"),
+        "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect", "enabled && !isCollectionApproved(app)", "telemetry_opt_in_v2", "KEY_LEGACY_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.telemetry(app) || !isEnabled(app)"),
         "stackfactory/telemetry/TelemetryDeleteWorker.kt": ('inputData.getString("owner_uid")', "auth.currentUser?.uid != uid"),
         "lumis/LumisBilling.kt": ("BillingReleasePolicy.approved", "PurchasePolicy.restorable", "operationLock.tryLock()"),
     }.items():

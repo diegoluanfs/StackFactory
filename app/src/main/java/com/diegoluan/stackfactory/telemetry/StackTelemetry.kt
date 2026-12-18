@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.diegoluan.stackfactory.R
+import com.diegoluan.stackfactory.integration.DebugIntegrationMode
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -72,7 +73,8 @@ object StackTelemetry {
     }
 
     fun isCollectionApproved(context: Context): Boolean =
-        context.resources.getBoolean(R.bool.sf_telemetry_compliance_approved)
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0 &&
+            context.resources.getBoolean(R.bool.sf_telemetry_compliance_approved)
 
     fun hasStoredOptIn(context: Context): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -129,13 +131,15 @@ object StackTelemetry {
         }
     }
 
+    private fun recordingEnabled(context: Context) = isEnabled(context) || DebugIntegrationMode.telemetry(context)
+
     @Synchronized
     fun onForeground(context: Context) {
         val app = context.applicationContext
         initialize(app)
         if (inForeground) return
         inForeground = true
-        if (!isEnabled(app)) return
+        if (!recordingEnabled(app)) return
         sessionId = newId()
         foregroundAtMs = System.currentTimeMillis()
         append(app, "sf_session_open", sessionId, "", 0, deviceDescription())
@@ -147,12 +151,12 @@ object StackTelemetry {
         val app = context.applicationContext
         if (!inForeground) return
         inForeground = false
-        if (!isEnabled(app)) return
+        if (!recordingEnabled(app)) return
         val seconds = ((System.currentTimeMillis() - foregroundAtMs) / 1000L)
             .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         append(app, "sf_session_close", sessionId, "", seconds)
         sessionId = ""
-        store?.purgeUploaded()
+        if (!DebugIntegrationMode.telemetry(app)) store?.purgeUploaded()
         scheduleSync(app)
     }
 
@@ -160,12 +164,12 @@ object StackTelemetry {
     fun gameStarted(context: Context) {
         val app = context.applicationContext
         initialize(app)
-        if (!isEnabled(app)) return
+        if (!recordingEnabled(app)) return
         // Um reinício manual no meio da partida encerra a tentativa anterior como abandono.
         if (game.abandon()) append(app, "sf_game_abandoned", sessionId, game.gameId.orEmpty(), game.lastScore)
         val newGameId = newId()
         game.start(newGameId, System.currentTimeMillis())
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!DebugIntegrationMode.telemetry(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_OPEN_GAME, newGameId).commit()
         append(app, "sf_game_started", sessionId, newGameId, 0)
     }
@@ -173,7 +177,7 @@ object StackTelemetry {
     @Synchronized
     fun scoreChanged(context: Context, score: Int) {
         val app = context.applicationContext
-        if (!isEnabled(app)) return
+        if (!recordingEnabled(app)) return
         val changed = game.score(score) ?: return
         val (old, latest) = changed
         val gameId = game.gameId.orEmpty()
@@ -188,7 +192,7 @@ object StackTelemetry {
     @Synchronized
     fun gameFinished(context: Context, finalScore: Int) {
         val app = context.applicationContext
-        if (!isEnabled(app)) return
+        if (!recordingEnabled(app)) return
         if (!game.finish(finalScore)) return
         val duration = (System.currentTimeMillis() - game.startedAtMs)
             .coerceAtLeast(0L) / 1000L
@@ -196,7 +200,7 @@ object StackTelemetry {
             app, "sf_game_finished", sessionId, game.gameId.orEmpty(), game.lastScore,
             "seconds:${duration.coerceAtMost(86400L)}"
         )
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!DebugIntegrationMode.telemetry(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_OPEN_GAME).commit()
         scheduleSync(app)
     }
@@ -204,21 +208,21 @@ object StackTelemetry {
     @Synchronized
     fun revived(context: Context) {
         val app = context.applicationContext
-        if (!isEnabled(app) || !game.canRevive()) return
+        if (!recordingEnabled(app) || !game.canRevive()) return
         append(app, "sf_game_revived", sessionId, game.gameId.orEmpty(), game.lastScore)
     }
 
     @Synchronized
     fun skillSelected(context: Context, skill: String) {
         val app = context.applicationContext
-        if (!isEnabled(app) || game.gameId == null) return
+        if (!recordingEnabled(app) || game.gameId == null) return
         append(app, "sf_skill_selected", sessionId, game.gameId.orEmpty(), 0, skill)
     }
 
     @Synchronized
     fun lumisGranted(context: Context, awardedCentilumis: Int) {
         val app = context.applicationContext
-        if (!isEnabled(app) || awardedCentilumis <= 0) return
+        if (!recordingEnabled(app) || awardedCentilumis <= 0) return
         // Apenas análise: este evento nunca altera nem valida o saldo de Lumis.
         append(app, "sf_lumis_earned", sessionId, game.gameId.orEmpty(), awardedCentilumis)
     }
@@ -231,6 +235,11 @@ object StackTelemetry {
         value: Int,
         detail: String = ""
     ) {
+        if (DebugIntegrationMode.telemetry(context)) {
+            // Real gameplay hooks and rules, isolated output. No identifiers, storage or network.
+            Log.d("StackTelemetryTest", "$type value=$value")
+            return
+        }
         if (!isEnabled(context)) return
         val event = TelemetryRecord(
             id = newId(),
@@ -253,7 +262,7 @@ object StackTelemetry {
     /** Reenvio no inicio, a cada partida encerrada e quando o app vai ao fundo. */
     fun scheduleSync(context: Context) {
         val app = context.applicationContext
-        if (!isEnabled(app) || remoteDeletionPending(app)) return
+        if (DebugIntegrationMode.telemetry(app) || !isEnabled(app) || remoteDeletionPending(app)) return
         try {
             val request = OneTimeWorkRequestBuilder<TelemetryUploadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

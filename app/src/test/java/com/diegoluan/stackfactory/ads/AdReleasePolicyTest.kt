@@ -4,6 +4,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AdReleasePolicyTest {
+    @Test fun debugNeverUsesProductionUnits() {
+        val demo = AdReleasePolicy.Mode.DEMO
+        val off = AdReleasePolicy.Mode.OFF
+        val prod = AdReleasePolicy.Mode.PRODUCTION
+        for (approved in listOf(false, true)) {
+            assertEquals(demo, AdReleasePolicy.mode(true, true, approved))
+            assertEquals(off, AdReleasePolicy.mode(true, false, approved))
+            for (requested in listOf(false, true)) {
+                assertEquals(if (approved) prod else off, AdReleasePolicy.mode(false, requested, approved))
+            }
+        }
+        for (format in AdConfig.Format.entries) {
+            org.junit.Assert.assertNull(AdConfig.unit(off, format))
+            org.junit.Assert.assertTrue(AdConfig.unit(demo, format)!!.startsWith("ca-app-pub-3940256099942544/"))
+            org.junit.Assert.assertFalse(AdConfig.unit(prod, format)!!.startsWith("ca-app-pub-3940256099942544/"))
+        }
+    }
+
     @Test fun everyConditionMustBeTrue() {
         for (approved in listOf(false, true)) {
             for (consent in listOf(false, true)) {

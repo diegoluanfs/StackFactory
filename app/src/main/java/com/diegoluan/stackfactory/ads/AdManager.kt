@@ -35,6 +35,7 @@ class AdManager(
 
     fun loadInterstitial() {
         if (!AdReleasePolicy.approved(activity)) { clear(); return }
+        val unitId = AdConfig.unit(activity, AdConfig.Format.INTERSTITIAL) ?: return
         enabled = true // Somente a MainActivity deve chamar após canRequestAds().
         if (loading || showing || activity.isFinishing || activity.isDestroyed) return
         if (interstitial != null && !isExpired()) return
@@ -46,7 +47,7 @@ class AdManager(
         AdDiagnostics.event("interstitial", "request")
         InterstitialAd.load(
             activity,
-            AdConfig.INTERSTITIAL_UNIT_ID,
+            unitId,
             AdRequest.Builder().build(),
             object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(ad: InterstitialAd) {
@@ -56,7 +57,7 @@ class AdManager(
                     interstitial = ad
                     loadedAt = SystemClock.elapsedRealtime()
                     ad.setOnPaidEventListener { value ->
-                        AdDiagnostics.paid("interstitial", value)
+                        AdDiagnostics.paid("interstitial", value, AdReleasePolicy.isDemo(activity))
                     }
                     AdDiagnostics.event("interstitial", "loaded")
                 }
