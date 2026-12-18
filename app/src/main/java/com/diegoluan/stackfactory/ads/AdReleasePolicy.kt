@@ -4,20 +4,22 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.diegoluan.stackfactory.R
 import com.diegoluan.stackfactory.integration.DebugIntegrationMode
+import com.diegoluan.stackfactory.privacy.AudienceStore
 
 /** Debug can request official demo units only. Release always requires approval and consent. */
 internal object AdReleasePolicy {
     enum class Mode { OFF, DEMO, PRODUCTION }
 
-    fun mode(debuggable: Boolean, testRequested: Boolean, releaseApproved: Boolean): Mode =
+    fun mode(debuggable: Boolean, testRequested: Boolean, releaseApproved: Boolean, adult: Boolean): Mode =
         if (debuggable) {
             if (testRequested) Mode.DEMO else Mode.OFF
-        } else if (releaseApproved) Mode.PRODUCTION else Mode.OFF
+        } else if (releaseApproved && adult) Mode.PRODUCTION else Mode.OFF
 
     fun mode(context: Context): Mode = mode(
         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         DebugIntegrationMode.ads(context),
-        context.resources.getBoolean(R.bool.sf_ads_compliance_approved)
+        context.resources.getBoolean(R.bool.sf_ads_compliance_approved),
+        AudienceStore.permitsOptionalRemote(context)
     )
 
     fun approved(context: Context) = mode(context) != Mode.OFF

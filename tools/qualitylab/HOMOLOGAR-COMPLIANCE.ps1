@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$DeviceTests,
+    [int]$HighestUsedVersionCode = -1,
     [switch]$DedicatedOfflineEmulator,
     [ValidatePattern('^emulator-[0-9]+$')][string]$Serial = 'emulator-5554'
 )
@@ -63,6 +64,19 @@ function Assert-OfflineEmulator {
 Push-Location $root
 try {
     if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
+    if ($HighestUsedVersionCode -ge 11) { throw 'Play Console already used code 11 or higher. Increment versionCode before generating the AAB.' }
+    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 11 before upload.' }
+    if (-not (Test-Path '.\app\google-services.json')) {
+        throw 'app/google-services.json is required locally to validate Analytics. Do not commit credentials/configuration.'
+    }
+    $firebase = Get-Content '.\app\google-services.json' -Raw | ConvertFrom-Json
+    $firebaseClient = @($firebase.client | Where-Object {
+        $_.client_info.android_client_info.package_name -eq 'com.diegoluan.stackfactory' -and
+        $_.client_info.mobilesdk_app_id
+    })
+    if (-not $firebase.project_info.project_id -or $firebaseClient.Count -ne 1) {
+        throw 'Firebase project or Android app ID does not match StackFactory.'
+    }
     $head = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $head -notmatch '^[0-9a-f]{40}$') { throw 'Cannot determine Git commit.' }
     $branch = (& git branch --show-current).Trim()
@@ -86,6 +100,21 @@ try {
     Run-Step '05-release-unit' $wrapper @(':app:testReleaseUnitTest','--rerun-tasks','--console=plain')
     Run-Step '06-lint' $wrapper @(':app:lintDebug',':app:lintRelease','--console=plain')
     Run-Step '07-build' $wrapper @(':app:assembleRelease',':app:assembleDebugAndroidTest','--console=plain')
+    $manifestPaths = @(
+        'app\build\intermediates\packaged_manifests\release',
+        'app\build\intermediates\merged_manifests\release',
+        'app\build\intermediates\merged_manifest\release'
+    )
+    $merged = $null
+    foreach ($path in $manifestPaths) {
+        if (Test-Path $path) {
+            $merged = Get-ChildItem $path -Filter AndroidManifest.xml -File -Recurse |
+                Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+            if ($merged) { break }
+        }
+    }
+    if (-not $merged) { throw 'Merged release manifest not found after assembleRelease.' }
+    Run-Step '07b-merged-release-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root,'--merged-release-manifest',$merged.FullName)
     Run-Step '08-dependencies' $wrapper @(':app:dependencies','--configuration','releaseRuntimeClasspath','--console=plain')
 
     # Store only hashes of local build reports, not signing materials or credentials.
@@ -126,13 +155,13 @@ try {
             completed_utc = [DateTime]::UtcNow.ToString('o')
             automated_checks = if ($exitCode -ne 0) { 'FAILED' } elseif ($DeviceTests) { 'LOCAL_AND_SELECTED_DEVICE_PASSED' } else { 'LOCAL_ONLY_PASSED' }
             device_tests_requested = [bool]$DeviceTests
-            release_status = 'BLOCKED_PENDING_MANUAL_ACCEPTANCE'
+            release_status = if ($exitCode -ne 0) { 'LOCAL_VALIDATION_FAILED' } else { 'CANDIDATE_REQUIRES_LIVE_ADMOB_ANALYTICS_AND_PLAY_VERIFICATION' }
             failure = $failure
             steps = @($steps.ToArray())
         }
         $summary | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $reportDir 'summary.json') -Encoding UTF8
         Write-Host "Report: $(Join-Path $reportDir 'summary.json')"
-        Write-Host 'Release remains BLOCKED pending manual acceptance. No AAB generated or uploaded.' -ForegroundColor Yellow
+        Write-Host 'No AAB generated or uploaded. Confirm live AdMob/DebugView, signing and Play Console before production.' -ForegroundColor Yellow
     }
     $env:ANDROID_SERIAL = $previousSerial
     Pop-Location

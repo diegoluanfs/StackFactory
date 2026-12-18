@@ -38,7 +38,7 @@ class RewardedAdManager(
         retry = null
         loading = true
         val token = epoch
-        AdDiagnostics.event("rewarded", "request")
+        AdDiagnostics.event("rewarded", "request", context = activity)
         RewardedAd.load(
             activity,
             unitId,
@@ -53,12 +53,12 @@ class RewardedAdManager(
                     ad.setOnPaidEventListener { value ->
                         AdDiagnostics.paid("rewarded", value, AdReleasePolicy.isDemo(activity))
                     }
-                    AdDiagnostics.event("rewarded", "loaded")
+                    AdDiagnostics.event("rewarded", "loaded", context = activity)
                 }
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     if (token != epoch) return
                     loading = false
-                    AdDiagnostics.event("rewarded", "load_failed", "code=${error.code}")
+                    AdDiagnostics.event("rewarded", "load_failed", "code=${error.code}", context = activity)
                     scheduleRetry()
                 }
             }
@@ -79,6 +79,7 @@ class RewardedAdManager(
 
     fun show(onEarned: () -> Unit, onUnavailable: () -> Unit = {}) {
         if (showing) return
+        if (!AdReleasePolicy.approved(activity) || !enabled) { clear(); onUnavailable(); return }
         if (rewarded != null && expired()) rewarded = null
         val ad = rewarded ?: run {
             if (enabled) load()
@@ -101,14 +102,14 @@ class RewardedAdManager(
             override fun onAdShowedFullScreenContent() {
                 started = true
                 onAdStarted()
-                AdDiagnostics.event("rewarded", "shown")
+                AdDiagnostics.event("rewarded", "shown", context = activity)
             }
             override fun onAdImpression() {
-                AdDiagnostics.event("rewarded", "impression")
+                AdDiagnostics.event("rewarded", "impression", context = activity)
             }
             override fun onAdDismissedFullScreenContent() = finish()
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                AdDiagnostics.event("rewarded", "show_failed", "code=${error.code}")
+                AdDiagnostics.event("rewarded", "show_failed", "code=${error.code}", context = activity)
                 finish()
                 onUnavailable()
             }
@@ -117,12 +118,12 @@ class RewardedAdManager(
             ad.show(activity) {
                 if (!rewardedOnce) {
                     rewardedOnce = true
-                    AdDiagnostics.event("rewarded", "earned")
+                    AdDiagnostics.event("rewarded", "earned", context = activity)
                     onEarned()
                 }
             }
         } catch (exception: Exception) {
-            AdDiagnostics.event("rewarded", "show_exception")
+            AdDiagnostics.event("rewarded", "show_exception", context = activity)
             finish()
             onUnavailable()
         }

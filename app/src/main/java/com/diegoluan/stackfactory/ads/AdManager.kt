@@ -44,7 +44,7 @@ class AdManager(
         retry = null
         loading = true
         val token = epoch
-        AdDiagnostics.event("interstitial", "request")
+        AdDiagnostics.event("interstitial", "request", context = activity)
         InterstitialAd.load(
             activity,
             unitId,
@@ -59,13 +59,13 @@ class AdManager(
                     ad.setOnPaidEventListener { value ->
                         AdDiagnostics.paid("interstitial", value, AdReleasePolicy.isDemo(activity))
                     }
-                    AdDiagnostics.event("interstitial", "loaded")
+                    AdDiagnostics.event("interstitial", "loaded", context = activity)
                 }
 
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     if (token != epoch) return
                     loading = false
-                    AdDiagnostics.event("interstitial", "load_failed", "code=${error.code}")
+                    AdDiagnostics.event("interstitial", "load_failed", "code=${error.code}", context = activity)
                     scheduleRetry()
                 }
             }
@@ -94,6 +94,7 @@ class AdManager(
 
     fun showIfDue(proceed: () -> Unit) {
         if (showing) return
+        if (!AdReleasePolicy.approved(activity)) { clear(); proceed(); return }
         val elapsed = SystemClock.elapsedRealtime() - lastShowAt
         if (!enabled || !due ||
             (lastShowAt != 0L && elapsed < minimumIntervalMs)
@@ -126,21 +127,21 @@ class AdManager(
                 finishedGames = 0
                 lastShowAt = SystemClock.elapsedRealtime()
                 onAdStarted()
-                AdDiagnostics.event("interstitial", "shown")
+                AdDiagnostics.event("interstitial", "shown", context = activity)
             }
             override fun onAdImpression() {
-                AdDiagnostics.event("interstitial", "impression")
+                AdDiagnostics.event("interstitial", "impression", context = activity)
             }
             override fun onAdDismissedFullScreenContent() = finish()
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                AdDiagnostics.event("interstitial", "show_failed", "code=${error.code}")
+                AdDiagnostics.event("interstitial", "show_failed", "code=${error.code}", context = activity)
                 finish()
             }
         }
         try {
             ad.show(activity)
         } catch (exception: Exception) {
-            AdDiagnostics.event("interstitial", "show_exception")
+            AdDiagnostics.event("interstitial", "show_exception", context = activity)
             finish()
         }
     }
@@ -154,6 +155,7 @@ class AdManager(
         showing = false
         loading = false
         due = false
+        finishedGames = 0
         retries = 0
     }
 }

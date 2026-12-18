@@ -4,9 +4,9 @@ The Play Console rejection concerns the actual target audience, not only marketi
 
 ## Owner's intended audience (2026-12-18)
 - Decision supplied by the owner: adolescents and adults (the existing 13–15, 16–17 and 18+ age groups, subject to actual evidence and applicable locale-specific requirements). This does not establish that the actual app is not child-directed. The Play rejection explicitly identifies child appeal in both the application and the store listing.
-- Actual product positioning: precision timing, overlap-based stacking, precision XP and strategic skill choices. The original gameplay, score, rendering, inventories and global cosmetics remain available. No cosmetic entitlements removed. New optional technique guide explains the real rules. No superficial age gate, reviewer mode, or age-data collection.
+- Actual product positioning: precision timing, overlap-based stacking, precision XP and strategic skill choices. The original gameplay, score, rendering, inventories and global cosmetics remain available. No cosmetic entitlements removed. New optional technique guide explains the real rules. A neutral, optional age declaration is now used for optional remote services; it stores only a local band. No reviewer mode.
 - Replaced launch artwork and icon with an industrial steel stack mark; the existing industrial in-game background is preserved. Store feature graphics and truthful draft copy for pt-BR and en-US are in `tools/qualitylab/store`; replace actual store assets for every active language and custom listing only after checking them against captured gameplay. The feature graphic is brand artwork, not an actual gameplay screenshot. Upload real screenshots of the candidate, not generated mockups.
-- Privacy minimization for all accounts, ages, devices and reviewers: ads, paid commerce and optional telemetry remain held; AD_ID permission is explicitly removed at manifest merge; Analytics has hard deactivation metadata. New telemetry opt-in requests are rejected while held; old consent is not reused and can be revoked. This does not establish zero SDK startup traffic or full account deletion. Verify merged manifest, upgraded installations, Firebase/Crashlytics/Play Games/service behavior and actual network traffic. Do not resume collection or commerce until age-appropriate safeguards and backend acceptance are verified.
+- Privacy minimization is uniform for all accounts and reviewers. Commercial AdMob requests require adult classification, successful UMP gating and a non-personalized G-rated request configuration; Analytics/Crashlytics require a new opt-in and adult classification. Advertising identifiers and AdServices permissions are removed. Paid commerce remains subject to backend acceptance. Verify actual merged artifacts, SDK startup traffic, upgrades, user consent and account deletion; no assertion of zero collection.
 - Google notes that adolescents may count as children depending on jurisdiction. Verify applicable regional obligations and actual audience; if product or listing is in fact directed to children or mixed, revise the declaration and implement Families requirements. Do not use design changes to evade that obligation.
 
 ## Evidence required (no personal data)
@@ -22,3 +22,7 @@ The Play Console rejection concerns the actual target audience, not only marketi
 - Do not claim a rating or label establishes target audience. No guarantee of Google approval.
 
 Gate status: OPEN until the actual visual and operational evidence is reviewed.
+
+
+## 1.9.1 — configuração atual
+A versão candidata agora habilita AdMob não personalizado e Analytics/Crashlytics mediante condições de idade adulta e consentimento. Menores e idade desconhecida continuam sem coleta/ads opcionais. Confirme no dispositivo e nos consoles antes de afirmar conformidade. Consulte INTEGRATION-TESTING.md; a declaração de público e a revisão da apresentação continuam necessárias.

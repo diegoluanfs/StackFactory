@@ -25,9 +25,9 @@ android {
         minSdk = 24
         targetSdk = 37
 
-        // StackFactory 1.9.0 candidate. Check highest versionCode in Play Console before upload.
-        versionCode = 10
-        versionName = "1.9.0"
+        // StackFactory 1.9.1. Confirm code 11 exceeds every previously used Play versionCode.
+        versionCode = 11
+        versionName = "1.9.1"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"

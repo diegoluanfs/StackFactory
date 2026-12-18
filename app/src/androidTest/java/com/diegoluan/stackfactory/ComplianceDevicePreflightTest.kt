@@ -30,7 +30,7 @@ class ComplianceDevicePreflightTest {
     }
 
     @Test
-    fun heldTelemetryRejectsNewOptIn() {
+    fun defaultDebugTelemetryRejectsNewOptIn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val previous = StackTelemetry.hasStoredOptIn(context)
         assertFalse(StackTelemetry.isCollectionApproved(context))

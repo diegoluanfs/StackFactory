@@ -46,14 +46,14 @@ fun BannerAd(modifier: Modifier = Modifier) {
             adListener = object : AdListener() {
                 override fun onAdLoaded() {
                     failedLoads = 0
-                    AdDiagnostics.event("banner", "loaded")
+                    AdDiagnostics.event("banner", "loaded", context = context)
                 }
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     failedLoads++
-                    AdDiagnostics.event("banner", "load_failed", "code=${error.code}")
+                    AdDiagnostics.event("banner", "load_failed", "code=${error.code}", context = context)
                 }
                 override fun onAdImpression() {
-                    AdDiagnostics.event("banner", "impression")
+                    AdDiagnostics.event("banner", "impression", context = context)
                 }
             }
             setOnPaidEventListener { value -> AdDiagnostics.paid("banner", value, AdReleasePolicy.isDemo(context)) }

@@ -9,10 +9,12 @@ class AdReleasePolicyTest {
         val off = AdReleasePolicy.Mode.OFF
         val prod = AdReleasePolicy.Mode.PRODUCTION
         for (approved in listOf(false, true)) {
-            assertEquals(demo, AdReleasePolicy.mode(true, true, approved))
-            assertEquals(off, AdReleasePolicy.mode(true, false, approved))
+            assertEquals(demo, AdReleasePolicy.mode(true, true, approved, false))
+            assertEquals(off, AdReleasePolicy.mode(true, false, approved, true))
             for (requested in listOf(false, true)) {
-                assertEquals(if (approved) prod else off, AdReleasePolicy.mode(false, requested, approved))
+                for (adult in listOf(false, true)) {
+                    assertEquals(if (approved && adult) prod else off, AdReleasePolicy.mode(false, requested, approved, adult))
+                }
             }
         }
         for (format in AdConfig.Format.entries) {

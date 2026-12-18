@@ -1,81 +1,134 @@
-"""Static checks for the current held candidate, never a release approval."""
+"""Audit configured advertising and Analytics, never certify live services or policy acceptance."""
 import argparse
 from pathlib import Path
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOOLS = "{http://schemas.android.com/tools}"
+ADS_APP = "ca-app-pub-9294489692358309~6827038818"
+DEMO_APP = "ca-app-pub-3940256099942544~3347511713"
+LAB = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
+TRACKING_PERMISSIONS = (
+    "com.google.android.gms.permission.AD_ID",
+    "android.permission.ACCESS_ADSERVICES_AD_ID",
+    "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+    "android.permission.ACCESS_ADSERVICES_TOPICS",
+    "android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE",
+)
+LOCATION = {"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_BACKGROUND_LOCATION"}
+DEFAULTS = (
+    "firebase_crashlytics_collection_enabled",
+    "firebase_analytics_collection_enabled",
+    "google_analytics_adid_collection_enabled",
+    "google_analytics_default_allow_analytics_storage",
+    "google_analytics_default_allow_ad_storage",
+    "google_analytics_default_allow_ad_user_data",
+    "google_analytics_default_allow_ad_personalization_signals",
+)
+TOKEN_CHECKS = {
+    "stackfactory/integration/DebugIntegrationMode.kt": ("FLAG_DEBUGGABLE", "debuggable && requested", "selection == null", "firebase && !telemetry"),
+    "stackfactory/privacy/AudiencePolicy.kt": ("Period.between", "age < 13", "age < 18", "band == AudienceBand.ADULT"),
+    "stackfactory/privacy/AudienceStore.kt": ('putString("band", band.name)', "stackfactory_test_audience", "permitsOptionalRemote"),
+    "stackfactory/ads/AdReleasePolicy.kt": ("if (debuggable)", "Mode.DEMO", "releaseApproved && adult", "AudienceStore.permitsOptionalRemote"),
+    "stackfactory/ads/AdConfig.kt": ("Mode.DEMO", "ca-app-pub-3940256099942544/9214589741",
+        "ca-app-pub-3940256099942544/1033173712", "ca-app-pub-3940256099942544/5224354917",
+        "ca-app-pub-9294489692358309/1370783722", "ca-app-pub-9294489692358309/6431538717",
+        "ca-app-pub-9294489692358309/6331035166"),
+    "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "AudienceDialog",
+        "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
+        "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)"),
+    "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
+    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
+    "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
+    "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect",
+        "enabled && !isCollectionApproved(app)", "AudienceStore.permitsOptionalRemote(context)",
+        "telemetry_opt_in_v3", "KEY_PREVIOUS_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.firebase(context)",
+        "ANALYTICS_STORAGE", "AD_STORAGE to FirebaseAnalytics.ConsentStatus.DENIED", "AD_USER_DATA to FirebaseAnalytics.ConsentStatus.DENIED",
+        "AD_PERSONALIZATION to FirebaseAnalytics.ConsentStatus.DENIED", "setAnalyticsCollectionEnabled(true)",
+        'logEvent("sf_ad_status"', "logEvent(type, params)", "FirebaseCrashlytics"),
+    "stackfactory/telemetry/TelemetryUploadWorker.kt": ("override fun doWork(): Result = Result.success()",),
+    "stackfactory/telemetry/TelemetryDeleteWorker.kt": ('inputData.getString("owner_uid")', "auth.currentUser?.uid != uid"),
+    "lumis/LumisBilling.kt": ("BillingReleasePolicy.approved", "PurchasePolicy.restorable", "operationLock.tryLock()"),
+}
 
 
-def audit(root):
+def meta(application, key):
+    return [n.get(ANDROID + "value") for n in application.findall("meta-data") if n.get(ANDROID + "name") == key]
+
+
+def manifest_checks(manifest, merged=False):
+    app = manifest.find("application")
+    prefix = "merged: " if merged else ""
+    if app is None:
+        return [(prefix + "application exists", False)]
+    checks = [(prefix + key + " defaults off", meta(app, key) == ["false"]) for key in DEFAULTS]
+    checks.append((prefix + "analytics can be activated", meta(app, "firebase_analytics_collection_deactivated") in ([], ["false"])))
+    checks.append((prefix + "advertising measurement delayed", meta(app, "com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT") == ["true"]))
+    checks.append((prefix + "production AdMob app ID", meta(app, "com.google.android.gms.ads.APPLICATION_ID") == [ADS_APP]))
+    checks.append((prefix + "startup privacy application", app.get(ANDROID + "name") in
+                   (".StackFactoryApplication", "com.diegoluan.stackfactory.StackFactoryApplication")))
+    checks.append((prefix + "no purchase lab in release", not any(n.get(ANDROID + "name") == LAB for n in app.findall("activity"))))
+    permissions = manifest.findall("uses-permission")
+    names = {n.get(ANDROID + "name") for n in permissions}
+    for key in TRACKING_PERMISSIONS:
+        entries = [n for n in permissions if n.get(ANDROID + "name") == key]
+        checks.append((prefix + key + " absent" if merged else key + " removed in merge",
+                       not entries if merged else len(entries) == 1 and entries[0].get(TOOLS + "node") == "remove"))
+    checks.append((prefix + "no precise/coarse GPS permission", not names.intersection(LOCATION)))
+    if merged:
+        checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
+        checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
+                       manifest.get(ANDROID+"versionCode") == "11" and manifest.get(ANDROID+"versionName") == "1.9.1"))
+    return checks
+
+
+def audit(root, merged_release_manifest=None):
     root = Path(root)
     values = ET.parse(root / "app/src/main/res/values/compliance.xml").getroot()
-    manifest = ET.parse(root / "app/src/main/AndroidManifest.xml").getroot()
     checks = []
-    for key in ("sf_ads_compliance_approved", "sf_billing_compliance_approved", "sf_telemetry_compliance_approved"):
+    for key, expected in (("sf_ads_compliance_approved", "true"), ("sf_billing_compliance_approved", "false"),
+                          ("sf_telemetry_compliance_approved", "true")):
         matches = [n for n in values.findall("bool") if n.get("name") == key]
-        checks.append((key + " held", len(matches) == 1 and (matches[0].text or "").strip() == "false"))
-    application = manifest.find("application")
-    for key in ("firebase_crashlytics_collection_enabled",
-                "firebase_analytics_collection_enabled",
-                "google_analytics_adid_collection_enabled"):
-        matches = [n for n in application.findall("meta-data") if n.get(ANDROID + "name") == key] if application is not None else []
-        checks.append((key + " defaults off", len(matches) == 1 and matches[0].get(ANDROID + "value") == "false"))
-    hard_analytics = [n for n in application.findall("meta-data") if
-                      n.get(ANDROID + "name") == "firebase_analytics_collection_deactivated"] if application is not None else []
-    checks.append(("firebase analytics hard deactivation", len(hard_analytics) == 1 and
-                   hard_analytics[0].get(ANDROID + "value") == "true"))
-    adid = [n for n in manifest.findall("uses-permission") if
-            n.get(ANDROID + "name") == "com.google.android.gms.permission.AD_ID"]
-    checks.append(("advertising ID permission removed in merge", len(adid) == 1 and
-                   adid[0].get(TOOLS + "node") == "remove"))
-    # This is only the source manifest; merged release manifest requires manual review.
-    permissions = {n.get(ANDROID + "name") for n in manifest.findall("uses-permission")}
-    checks.append(("no precise/coarse GPS permission in source manifest",
-                   not permissions.intersection({"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"})))
-    debug_manifest = root / "app/src/debug/AndroidManifest.xml"
-    debug_application = ET.parse(debug_manifest).getroot().find("application") if debug_manifest.is_file() else None
+        checks.append((key + " configured " + expected, len(matches) == 1 and (matches[0].text or "").strip() == expected))
+    checks += manifest_checks(ET.parse(root / "app/src/main/AndroidManifest.xml").getroot())
+    debug_application = ET.parse(root / "app/src/debug/AndroidManifest.xml").getroot().find("application")
     demo_id = [n for n in debug_application.findall("meta-data")
-               if n.get(ANDROID + "name") == "com.google.android.gms.ads.APPLICATION_ID"] if debug_application is not None else []
+               if n.get(ANDROID + "name") == "com.google.android.gms.ads.APPLICATION_ID"]
     checks.append(("debug manifest uses official demo AdMob app ID", len(demo_id) == 1 and
-                   demo_id[0].get(ANDROID + "value") == "ca-app-pub-3940256099942544~3347511713" and
-                   demo_id[0].get(TOOLS + "replace") == "android:value"))
-    lab_activity = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
-    checks.append(("purchase simulation activity debug only", debug_application is not None and
-                   any(n.get(ANDROID + "name") == lab_activity for n in debug_application.findall("activity")) and
-                   not any(n.get(ANDROID + "name") == lab_activity for n in application.findall("activity"))))
+                   demo_id[0].get(ANDROID + "value") == DEMO_APP and demo_id[0].get(TOOLS + "replace") == "android:value"))
+    checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
+    gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
+    checks.append(("version 1.9.1 code 11", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["11"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.1"]))
+    for key in ("isMinifyEnabled = true", "isShrinkResources = true"):
+        checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"
-    for relative, tokens in {
-        "stackfactory/integration/DebugIntegrationMode.kt": ("FLAG_DEBUGGABLE", "debuggable && requested", "selection == null"),
-        "stackfactory/ads/AdReleasePolicy.kt": ("if (debuggable)", "Mode.DEMO", "Mode.OFF"),
-        "stackfactory/ads/AdConfig.kt": ("Mode.DEMO", "ca-app-pub-3940256099942544/9214589741", "ca-app-pub-3940256099942544/1033173712", "ca-app-pub-3940256099942544/5224354917"),
-        "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "onIdentityAvailable", "StackTechniqueButton()", "telemetryCollectionApproved"),
-        "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "onEmail"),
-        "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
-        "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect", "enabled && !isCollectionApproved(app)", "telemetry_opt_in_v2", "KEY_LEGACY_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.telemetry(app) || !isEnabled(app)"),
-        "stackfactory/telemetry/TelemetryDeleteWorker.kt": ('inputData.getString("owner_uid")', "auth.currentUser?.uid != uid"),
-        "lumis/LumisBilling.kt": ("BillingReleasePolicy.approved", "PurchasePolicy.restorable", "operationLock.tryLock()"),
-    }.items():
+    for relative, tokens in TOKEN_CHECKS.items():
         path = base / relative
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        checks.append((relative, all(token in text for token in tokens)))
+        content = path.read_text(encoding="utf-8") if path.is_file() else ""
+        checks.append((relative, all(token in content for token in tokens)))
+    if merged_release_manifest:
+        checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
     return checks
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--merged-release-manifest", type=Path)
     args = parser.parse_args()
     try:
-        checks = audit(args.root)
+        checks = audit(args.root, args.merged_release_manifest)
     except (OSError, ET.ParseError) as exc:
         print("FAILED: " + str(exc), file=sys.stderr)
         return 1
     for label, ok in checks:
         print(("PASS " if ok else "FAIL ") + label)
-    print(f"{sum(ok for _, ok in checks)}/{len(checks)} static checks passed")
-    print("Static checks only. Release remains blocked.")
+    print(f"{sum(ok for _, ok in checks)}/{len(checks)} checks passed")
+    print("Configuration checks only. Live AdMob, Analytics DebugView and Play acceptance require device/console evidence.")
     return 0 if all(ok for _, ok in checks) else 1
 
 

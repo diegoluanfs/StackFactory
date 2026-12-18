@@ -1,7 +1,6 @@
 package com.diegoluan.stackfactory.telemetry
 
 import android.content.Context
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.work.BackoffPolicy
@@ -13,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.diegoluan.stackfactory.R
 import com.diegoluan.stackfactory.integration.DebugIntegrationMode
+import com.diegoluan.stackfactory.privacy.AudienceStore
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.analytics.FirebaseAnalytics
@@ -25,13 +25,15 @@ import java.util.concurrent.TimeUnit
  * Nenhum MAC, Android ID ou identificador publicitário é coletado por este módulo.
  * Uma nova instalação não é tratada como a mesma pessoa.
  *
- * Eventos são persistidos antes do envio. WorkManager tenta novamente ao haver rede.
- * Não depender de onDestroy() ou bloquear a saída do app.
+ * GA4 SDK queues and batches analytics events itself. Do not duplicate new events in UID-linked Firestore.
+ * Keep the legacy deletion queue independent of the analytics consent.
  */
 object StackTelemetry {
     private const val TAG = "StackTelemetry"
     private const val PREFS = "stackfactory_telemetry_settings"
-    private const val KEY_ENABLED = "telemetry_opt_in_v2"
+    private const val KEY_ENABLED = "telemetry_opt_in_v3"
+    private const val KEY_PREVIOUS_ENABLED = "telemetry_opt_in_v2"
+    private const val TEST_PREFS = "stackfactory_telemetry_test_settings"
     private const val KEY_LEGACY_ENABLED = "telemetry_opt_in"
     private const val KEY_OPEN_GAME = "unfinished_game"
     private const val SYNC_NAME = "stackfactory_telemetry_upload"
@@ -40,7 +42,6 @@ object StackTelemetry {
     private const val KEY_DELETE_OWNERS = "delete_remote_owners_v2"
     private const val KEY_UNRESOLVED_LEGACY = "delete_remote_unresolved_legacy"
     private const val KEY_LEGACY_OWNER = "pending_delete_uid"
-    private const val CHECKPOINT_INTERVAL = 10
 
     private var store: TelemetryDatabase? = null
     private val game = TelemetryGameState()
@@ -54,52 +55,85 @@ object StackTelemetry {
         val app = context.applicationContext
         store = TelemetryDatabase(app)
         val enabled = isEnabled(app)
-        applyAnalyticsCollection(app, enabled)
-        applyCrashCollection(app, enabled)
-        if (!enabled) runCatching { WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME) }
+        applyStartupPrivacy(app)
+        // The retired upload worker must never send old or new events into a different UID.
+        runCatching { WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME) }
         if (remoteDeletionPending(app)) scheduleRemoteDeletion(app)
 
         // Partida perdida ao encerrar o processo: registra como interrompida,
         // sem inventar pontuação ou duplicar conclusão de partida.
-        if (enabled) {
+        if (enabled && !isDebug(app)) {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val abandonedId = prefs.getString(KEY_OPEN_GAME, null)
             if (!abandonedId.isNullOrBlank()) {
                 append(app, "game_interrupted", "", abandonedId, 0)
                 prefs.edit().remove(KEY_OPEN_GAME).commit()
             }
-            scheduleSync(app)
         }
     }
 
+
+    private fun isDebug(context: Context) =
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    private fun consentPrefs(context: Context) = context.applicationContext.getSharedPreferences(
+        if (isDebug(context)) TEST_PREFS else PREFS, Context.MODE_PRIVATE
+    )
+
     fun isCollectionApproved(context: Context): Boolean =
-        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0 &&
-            context.resources.getBoolean(R.bool.sf_telemetry_compliance_approved)
+        context.resources.getBoolean(R.bool.sf_telemetry_compliance_approved) &&
+            AudienceStore.permitsOptionalRemote(context) &&
+            (!isDebug(context) || DebugIntegrationMode.firebase(context))
 
     fun hasStoredOptIn(context: Context): Boolean {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_ENABLED, false) || prefs.getBoolean(KEY_LEGACY_ENABLED, false)
+        val prefs = consentPrefs(context)
+        return prefs.getBoolean(KEY_ENABLED, false) || prefs.getBoolean(KEY_PREVIOUS_ENABLED, false) ||
+            prefs.getBoolean(KEY_LEGACY_ENABLED, false)
     }
 
     fun isEnabled(context: Context): Boolean =
         TelemetryReleasePolicy.canCollect(isCollectionApproved(context),
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_ENABLED, false))
+            consentPrefs(context).getBoolean(KEY_ENABLED, false))
+
+    fun applyStartupPrivacy(context: Context) {
+        val enabled = isEnabled(context)
+        applyAnalyticsCollection(context, enabled)
+        // DebugView checks are intentionally not production crash reports.
+        applyCrashCollection(context, enabled && !isDebug(context))
+    }
 
     @Synchronized
     fun setEnabled(context: Context, enabled: Boolean) {
         val app = context.applicationContext
-        // Uniform hold for all users. A legacy opt-in never enables new collection.
+        // A fresh opt-in is always needed; unknown and minor ages cannot enable remote analytics.
         if (enabled && !isCollectionApproved(app)) return
         initialize(app)
         if (enabled && isEnabled(app)) return
-        if (!enabled && !hasStoredOptIn(app)) return
+        if (!enabled && !hasStoredOptIn(app)) {
+            applyStartupPrivacy(app)
+            return
+        }
+        if (isDebug(app)) {
+            if (!consentPrefs(app).edit().putBoolean(KEY_ENABLED, enabled).commit()) return
+            applyStartupPrivacy(app)
+            if (enabled && inForeground) {
+                sessionId = newId()
+                foregroundAtMs = System.currentTimeMillis()
+                append(app, "sf_session_open", sessionId, "", 0)
+            } else if (!enabled) {
+                game.abandon()
+                sessionId = ""
+                runCatching { FirebaseAnalytics.getInstance(app).resetAnalyticsData() }
+            }
+            return
+        }
         // Offline opt-out clears local events but cannot invent a remote owner.
         val pending = readDeletionQueue(app)
         val updated = if (!enabled) pending.request(currentUid()) else pending
         if (!app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_ENABLED, enabled)
                 .remove(KEY_LEGACY_ENABLED)
+                .remove(KEY_PREVIOUS_ENABLED)
                 .putStringSet(KEY_DELETE_OWNERS, updated.owners)
                 .putBoolean(KEY_UNRESOLVED_LEGACY, updated.unresolvedLegacy)
                 .remove(KEY_DELETE_REMOTE)
@@ -109,15 +143,13 @@ object StackTelemetry {
             Log.w(TAG, "Não foi possível salvar a preferência de privacidade")
             return
         }
-        applyAnalyticsCollection(app, enabled)
-        applyCrashCollection(app, enabled)
+        applyStartupPrivacy(app)
         if (enabled) {
             if (inForeground) {
                 sessionId = newId()
                 foregroundAtMs = System.currentTimeMillis()
-                append(app, "sf_session_open", sessionId, "", 0, deviceDescription())
+                append(app, "sf_session_open", sessionId, "", 0)
             }
-            scheduleSync(app)
         } else {
             // Cancela envios futuros e elimina a fila local de análise.
             WorkManager.getInstance(app).cancelUniqueWork(SYNC_NAME)
@@ -142,8 +174,7 @@ object StackTelemetry {
         if (!recordingEnabled(app)) return
         sessionId = newId()
         foregroundAtMs = System.currentTimeMillis()
-        append(app, "sf_session_open", sessionId, "", 0, deviceDescription())
-        scheduleSync(app)
+        append(app, "sf_session_open", sessionId, "", 0)
     }
 
     @Synchronized
@@ -156,8 +187,7 @@ object StackTelemetry {
             .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         append(app, "sf_session_close", sessionId, "", seconds)
         sessionId = ""
-        if (!DebugIntegrationMode.telemetry(app)) store?.purgeUploaded()
-        scheduleSync(app)
+        if (!isDebug(app)) store?.purgeUploaded()
     }
 
     @Synchronized
@@ -169,7 +199,7 @@ object StackTelemetry {
         if (game.abandon()) append(app, "sf_game_abandoned", sessionId, game.gameId.orEmpty(), game.lastScore)
         val newGameId = newId()
         game.start(newGameId, System.currentTimeMillis())
-        if (!DebugIntegrationMode.telemetry(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!isDebug(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_OPEN_GAME, newGameId).commit()
         append(app, "sf_game_started", sessionId, newGameId, 0)
     }
@@ -200,9 +230,8 @@ object StackTelemetry {
             app, "sf_game_finished", sessionId, game.gameId.orEmpty(), game.lastScore,
             "seconds:${duration.coerceAtMost(86400L)}"
         )
-        if (!DebugIntegrationMode.telemetry(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (!isDebug(app)) app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_OPEN_GAME).commit()
-        scheduleSync(app)
     }
 
     @Synchronized
@@ -241,39 +270,29 @@ object StackTelemetry {
             return
         }
         if (!isEnabled(context)) return
-        val event = TelemetryRecord(
-            id = newId(),
-            type = type,
-            sessionId = session,
-            gameId = game,
-            createdAtMs = System.currentTimeMillis(),
-            value = value,
-            detail = detail
-        )
-        try {
-            if (store?.append(event) == true) {
-                logAnalytics(context, type, value, detail)
-            }
-        } catch (error: Exception) {
-            Log.w(TAG, "Falha local de telemetria; nao bloquear jogabilidade", error)
-        }
+        // Firebase Analytics provides buffering; do not store event/session IDs in Firestore.
+        logAnalytics(context, type, value, detail)
     }
 
-    /** Reenvio no inicio, a cada partida encerrada e quando o app vai ao fundo. */
+    /** Retained API for legacy callers; no new UID-linked analytics uploads. */
     fun scheduleSync(context: Context) {
-        val app = context.applicationContext
-        if (DebugIntegrationMode.telemetry(app) || !isEnabled(app) || remoteDeletionPending(app)) return
-        try {
-            val request = OneTimeWorkRequestBuilder<TelemetryUploadWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .build()
-            WorkManager.getInstance(app).enqueueUniqueWork(
-                SYNC_NAME, ExistingWorkPolicy.KEEP, request
-            )
-        } catch (error: Exception) {
-            Log.w(TAG, "Nao foi possivel agendar envio", error)
-        }
+        // Only cancel old jobs; Analytics manages delivery separately.
+        runCatching { WorkManager.getInstance(context.applicationContext).cancelUniqueWork(SYNC_NAME) }
+    }
+
+    fun adStatus(context: Context, format: String, action: String, demo: Boolean) {
+        if (!isEnabled(context) || !FirebaseApp.getApps(context).any()) return
+        if (isDebug(context) && (!DebugIntegrationMode.firebase(context) || !demo)) return
+        if (!isDebug(context) && demo) return
+        if (format !in setOf("banner", "interstitial", "rewarded") ||
+            action !in setOf("request", "loaded", "load_failed", "shown", "impression", "earned", "show_failed", "show_exception")) return
+        runCatching {
+            FirebaseAnalytics.getInstance(context).logEvent("sf_ad_status", Bundle().apply {
+                putString("ad_format", format)
+                putString("ad_action", action)
+                putLong("test_event", if (demo) 1L else 0L)
+            })
+        }.onFailure { Log.w(TAG, "Failed to log ad diagnostic", it) }
     }
 
     private fun currentUid(): String? =
@@ -294,7 +313,6 @@ object StackTelemetry {
     /** Resume only requests belonging to the authenticated user. */
     fun onIdentityAvailable(context: Context) {
         if (remoteDeletionPending(context)) scheduleRemoteDeletion(context)
-        else scheduleSync(context)
     }
 
     /** Ao trocar UID, eventos analíticos não enviados não podem migrar de conta. */
@@ -318,7 +336,6 @@ object StackTelemetry {
             .edit().putStringSet(KEY_DELETE_OWNERS, pending.owners)
             .putBoolean(KEY_UNRESOLVED_LEGACY, pending.unresolvedLegacy)
             .remove(KEY_DELETE_REMOTE).remove(KEY_LEGACY_OWNER).commit()
-        if (saved) scheduleSync(context)
         return saved
     }
 
@@ -346,8 +363,10 @@ object StackTelemetry {
             val params = Bundle().apply {
                 putLong("numeric_value", value.toLong())
                 if (type == "sf_skill_selected") putString("skill_type", detail.take(40))
+                if (type == "sf_game_finished") detail.removePrefix("seconds:").toLongOrNull()?.let { putLong("duration_seconds", it) }
             }
             FirebaseAnalytics.getInstance(context).logEvent(type, params)
+            Log.d(TAG, "analytics_event=$type")
         } catch (error: Exception) {
             Log.w(TAG, "Falha ao registrar evento Analytics", error)
         }
@@ -355,8 +374,19 @@ object StackTelemetry {
 
     private fun applyAnalyticsCollection(context: Context, enabled: Boolean) {
         if (!FirebaseApp.getApps(context).any()) return
-        runCatching { FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enabled) }
-            .onFailure { Log.w(TAG, "Analytics indisponivel", it) }
+        runCatching {
+            val analytics = FirebaseAnalytics.getInstance(context)
+            if (!enabled) analytics.setAnalyticsCollectionEnabled(false)
+            analytics.setConsent(mapOf(
+                FirebaseAnalytics.ConsentType.ANALYTICS_STORAGE to
+                    if (enabled) FirebaseAnalytics.ConsentStatus.GRANTED else FirebaseAnalytics.ConsentStatus.DENIED,
+                FirebaseAnalytics.ConsentType.AD_STORAGE to FirebaseAnalytics.ConsentStatus.DENIED,
+                FirebaseAnalytics.ConsentType.AD_USER_DATA to FirebaseAnalytics.ConsentStatus.DENIED,
+                FirebaseAnalytics.ConsentType.AD_PERSONALIZATION to FirebaseAnalytics.ConsentStatus.DENIED
+            ))
+            if (enabled) analytics.setAnalyticsCollectionEnabled(true)
+            Log.i(TAG, "analytics_collection_enabled=$enabled")
+        }.onFailure { Log.w(TAG, "Analytics indisponivel", it) }
     }
 
     private fun applyCrashCollection(context: Context, enabled: Boolean) {
@@ -365,9 +395,6 @@ object StackTelemetry {
             FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
         }.onFailure { Log.w(TAG, "Crashlytics indisponivel", it) }
     }
-
-    private fun deviceDescription(): String =
-        "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80)
 
     private fun newId(): String = UUID.randomUUID().toString()
 }

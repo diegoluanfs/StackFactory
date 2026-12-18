@@ -84,6 +84,10 @@ import com.diegoluan.stackfactory.ads.RewardedAdManager
 import com.diegoluan.stackfactory.ads.AdManager
 import com.diegoluan.stackfactory.ads.AdReleasePolicy
 import com.diegoluan.stackfactory.integration.DebugIntegrationMode
+import com.diegoluan.stackfactory.privacy.AudienceBand
+import com.diegoluan.stackfactory.privacy.AudienceDialog
+import com.diegoluan.stackfactory.privacy.AudienceStore
+import com.google.android.gms.ads.RequestConfiguration
 import com.diegoluan.stackfactory.ads.BannerAd
 import com.diegoluan.stackfactory.ads.bannerHeightDp
 import com.diegoluan.stackfactory.audio.GameAudioController
@@ -145,6 +149,8 @@ class MainActivity : ComponentActivity() {
     private val playGamesUiLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { /* A UI é gerenciada pelo Google Play Games. */ }
+    private var audienceBand by mutableStateOf(AudienceBand.UNSET)
+    private var agePromptVisible by mutableStateOf(false)
     private var adsReady by mutableStateOf(false)
     private var privacyRequired by mutableStateOf(false)
     private var initializingAds = false
@@ -165,7 +171,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DebugIntegrationMode.configure(this, intent.getBooleanExtra(DebugIntegrationMode.EXTRA_ADS, false),
-            intent.getBooleanExtra(DebugIntegrationMode.EXTRA_TELEMETRY, false))
+            intent.getBooleanExtra(DebugIntegrationMode.EXTRA_TELEMETRY, false),
+            intent.getBooleanExtra(DebugIntegrationMode.EXTRA_FIREBASE, false))
+        audienceBand = AudienceStore.read(this)
+        val ageScreenEnabled = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0 ||
+            DebugIntegrationMode.firebase(this)
+        agePromptVisible = ageScreenEnabled && audienceBand == AudienceBand.UNSET
         // Do not install production App Check in the isolated debug lab.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
             optionalOperation("Lumis App Check") { com.diegoluan.lumis.initializeLumisAppCheck(this) }
@@ -199,6 +210,12 @@ class MainActivity : ComponentActivity() {
                         startOptionalServices()
                     }
                 }
+                if (controllersReady && agePromptVisible) {
+                    AudienceDialog { band ->
+                        applyAudience(band)
+                        agePromptVisible = false
+                    }
+                }
                 if (controllersReady) {
                     StackAuthGate(stackAuthController) {
                         key(stackAuthController.user?.uid) {
@@ -210,7 +227,9 @@ class MainActivity : ComponentActivity() {
                             playGamesController = playGamesController,
                             adsReady = adsReady,
                             privacyRequired = privacyRequired,
-                            onPrivacyOptions = { showPrivacyOptions() }
+                            onPrivacyOptions = { showPrivacyOptions() },
+                            audienceBand = audienceBand,
+                            onReviewAge = if (ageScreenEnabled) ({ agePromptVisible = true }) else null
                         )
                         }
                     }
@@ -330,6 +349,21 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun applyAudience(band: AudienceBand) {
+        val previous = audienceBand
+        if (!AudienceStore.save(this, band)) return
+        audienceBand = band
+        if (previous != band) {
+            // A new age declaration never silently inherits an Analytics permission.
+            optionalOperation("audience privacy") { StackTelemetry.setEnabled(this, false) }
+            adsConsentConfirmed = false
+            consentRequested = false
+            disableAds()
+            privacyRequired = false
+            if (optionalStartupReady && isUiActive()) requestAdsConsent()
+        }
+    }
+
     private fun requestAdsConsent() {
         if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         if (!isUiActive() || consentRequested) return
@@ -365,11 +399,15 @@ class MainActivity : ComponentActivity() {
                 Log.w(LOG_TAG, "UMP: ${error.message}")
                 // Do not initiate ads when this session's consent refresh fails.
                 if (!isFinishing && !isDestroyed) {
+                    consentRequested = false
+                    adsConsentConfirmed = false
                     optionalOperation("privacy status") { updatePrivacyOptions() }
                     disableAds()
                 }
             })
         } catch (error: Exception) {
+            consentRequested = false
+            adsConsentConfirmed = false
             Log.w(LOG_TAG, "Consent initialization failed", error)
             disableAds()
         }
@@ -423,6 +461,12 @@ class MainActivity : ComponentActivity() {
             if (!adsInitialized) {
                 if (initializingAds) return
                 initializingAds = true
+                // Same conservative non-personalized configuration for every ad format.
+                MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder()
+                    .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                    .setPublisherPrivacyPersonalizationState(RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED)
+                    .build())
+                MobileAds.putPublisherFirstPartyIdEnabled(false)
                 Thread {
                     try {
                         MobileAds.initialize(applicationContext) {
@@ -449,6 +493,7 @@ class MainActivity : ComponentActivity() {
             rewardedAdManager.load()
             adsReady = true
         } catch (error: Exception) {
+            initializingAds = false
             Log.w(LOG_TAG, "Ads unavailable", error)
             disableAds()
         }
@@ -464,7 +509,9 @@ private fun StackFactoryApp(
     playGamesController: PlayGamesController,
     adsReady: Boolean,
     privacyRequired: Boolean,
-    onPrivacyOptions: () -> Unit
+    onPrivacyOptions: () -> Unit,
+    audienceBand: AudienceBand,
+    onReviewAge: (() -> Unit)?
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -503,9 +550,9 @@ private fun StackFactoryApp(
 
     var playing by remember { mutableStateOf(false) }
     var avatarOpen by remember { mutableStateOf(false) }
-    var telemetryEnabled by remember { mutableStateOf(StackTelemetry.isEnabled(context)) }
+    var telemetryEnabled by remember(audienceBand) { mutableStateOf(StackTelemetry.isEnabled(context)) }
     val telemetryCollectionApproved = StackTelemetry.isCollectionApproved(context)
-    var telemetryStoredOptIn by remember { mutableStateOf(StackTelemetry.hasStoredOptIn(context)) }
+    var telemetryStoredOptIn by remember(audienceBand) { mutableStateOf(StackTelemetry.hasStoredOptIn(context)) }
     var musicEnabled by remember { mutableStateOf(audioController.musicEnabled) }
     var effectsEnabled by remember { mutableStateOf(audioController.effectsEnabled) }
     var mission by remember(missionManager) { mutableStateOf(missionManager.today()) }
@@ -680,6 +727,7 @@ private fun StackFactoryApp(
             showBanner = adsReady,
             showPrivacyOptions = privacyRequired,
             onPrivacyOptions = onPrivacyOptions,
+            onReviewAge = onReviewAge,
             musicEnabled = musicEnabled,
             effectsEnabled = effectsEnabled,
             onMusicToggle = {
@@ -725,6 +773,7 @@ fun StartScreen(
     showBanner: Boolean = false,
     showPrivacyOptions: Boolean = false,
     onPrivacyOptions: () -> Unit = {},
+    onReviewAge: (() -> Unit)? = null,
     musicEnabled: Boolean = true,
     effectsEnabled: Boolean = true,
     onMusicToggle: () -> Unit = {},
@@ -887,6 +936,9 @@ fun StartScreen(
                 }) { Text("Laboratório de compras (sem dinheiro)") }
             }
             PrivacyCenterButton()
+            if (onReviewAge != null) {
+                TextButton(onClick = onReviewAge) { Text("Informação de idade", color = Color(0xFFB7EDFF)) }
+            }
             if (showPrivacyOptions) {
                 Text(
                     text = "OPÇÕES DE PRIVACIDADE",
@@ -1069,8 +1121,8 @@ fun StartScreen(
                                                 fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Spacer(Modifier.height(7.dp))
                                             Text(
-                                                "Quando ativadas, registram dados de uso, partidas e " +
-                                                    "informações do dispositivo para analisar e melhorar o jogo. " +
+                                                "Quando ativadas, enviam eventos de uso e partidas ao Google Analytics e relatórios de falhas ao Crashlytics para melhorar o jogo. " +
+                                                    "Não usamos essa opção para personalizar anúncios. " +
                                                     "Você pode desativar a coleta a qualquer momento. " +
                                                     "O backup do progresso é independente desta opção.",
                                                 color = Color.White.copy(alpha = 0.83f),
@@ -1094,7 +1146,7 @@ fun StartScreen(
                             }
                         )
                     } else {
-                        Text("Estatísticas opcionais pausadas nesta versão. O progresso e o jogo offline não dependem dessa coleta.",
+                        Text("Estatísticas opcionais indisponíveis para este perfil. O progresso e o jogo offline são independentes.",
                             color = Color(0xFFBAC8DB), fontSize = 12.sp,
                             modifier = Modifier.padding(vertical = 8.dp))
                         if (telemetryStoredOptIn) {
