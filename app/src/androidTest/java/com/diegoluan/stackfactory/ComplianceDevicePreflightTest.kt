@@ -1,20 +1,32 @@
 package com.diegoluan.stackfactory
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Verify isolation before the selected local regression, not Firebase production. */
 @RunWith(AndroidJUnit4::class)
 class ComplianceDevicePreflightTest {
+    @Test
+    fun dedicatedEmulatorIsAwakeAndUnlocked() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue("Wake the dedicated emulator before running UI tests",
+            context.getSystemService(PowerManager::class.java)?.isInteractive == true)
+        assertTrue("Unlock the dedicated emulator before running UI tests",
+            context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false)
+    }
+
     @Test
     @Suppress("DEPRECATION")
     fun disposableOfflineDeviceHasNoActiveFirebaseAccount() {

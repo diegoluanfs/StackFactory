@@ -28,14 +28,14 @@ From StackFactory root, with a clean working tree on fix/compliance-v1.9.1:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1
 ```
-The runner checks source diff and provisional policy, runs Python audit tests, Debug/Release JVM tests, Debug/Release Lint, Release APK and AndroidTest APK compilation, and records dependency output and artifact hashes. It stops on the first failure. No AAB generated, no signing keys changed, no upload, no checkout/reset, no Firebase deployment. Reports under ignored .qualitylab/compliance-*/summary.json; logs may contain local paths or diagnostics, review before sharing.
+The runner checks source diff and provisional policy, runs Python audit tests, Debug/Release JVM tests, Debug/Release Lint, Release APK and AndroidTest APK compilation, and records dependency output and artifact hashes. It stops on the first failure. No AAB generated or uploaded, no signing keys changed, no checkout/reset, no Firebase deployment. The configured Crashlytics Gradle plugin may upload Release mapping files during assembly; offline emulator mode does not restrict host network access. Reports under ignored .qualitylab/compliance-*/summary.json; logs may contain local paths or diagnostics, review before sharing.
 
-For selected device regression, use only a disposable emulator with no personal accounts and no Internet, manually enable airplane mode and turn Wi-Fi off:
+For selected device regression, use only a disposable emulator with no personal accounts and no Internet, manually enable airplane mode, turn Wi-Fi off, and keep the display awake and unlocked throughout the run:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1 -DeviceTests -DedicatedOfflineEmulator -Serial emulator-5554
 ```
-The device preflight checks connectivity and Firebase account before selected UI/lifecycle/economy tests. Do not use physical devices or production accounts for this runner. Firebase emulator integration, endurance, performance, signed release, merged manifest, billing, backend and audience review remain separate acceptance gates. Static string checks are not proof of runtime behavior or compliance. Even an automated PASS reports BLOCKED_PENDING_MANUAL_ACCEPTANCE. Use existing QualityLab dedicated lab for further endurance/real device testing after source checks. Do not run legacy patch installers on this branch; they may overwrite current files.
+The device preflight checks connectivity, Firebase account, and whether the emulator is awake and unlocked before selected UI/lifecycle/economy tests. The account UI suite uses a dedicated non-exported Debug-only activity with an explicit mounted Compose root, a host smoke test, and real login/privacy/sign-out callback assertions. A missing hierarchy remains a test failure, never a skip. Do not use physical devices or production accounts for this runner. Firebase emulator integration, endurance, performance, signed release, merged manifest, billing, backend and audience review remain separate acceptance gates. Static string checks are not proof of runtime behavior or compliance. Even an automated PASS reports BLOCKED_PENDING_MANUAL_ACCEPTANCE. Use existing QualityLab dedicated lab for further endurance/real device testing after source checks. Do not run legacy patch installers on this branch; they may overwrite current files.
 
 Official references:
 - https://support.google.com/googleplay/android-developer/answer/10144311

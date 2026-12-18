@@ -4,5 +4,11 @@
         <activity android:name="com.diegoluan.stackfactory.economylab.WorkerLabActivity" android:exported="true" android:launchMode="singleTask" android:label="Worker Lab (Debug)" />
         <activity android:name="com.diegoluan.stackfactory.economylab.RevenueLabActivity" android:exported="true" android:label="Revenue Lab (Offline Debug)" />
         <activity android:name="com.diegoluan.stackfactory.economylab.FactoryEmpireActivity" android:exported="true" android:launchMode="singleTask" android:label="Factory Empire (Debug)" />
+        <activity
+            android:name="com.diegoluan.stackfactory.auth.AccountUiTestActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.account_ui_test"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
