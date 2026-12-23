@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.diegoluan.stackfactory.R
+import com.diegoluan.stackfactory.privacy.AudienceStore
 import com.google.android.gms.games.PlayGames
 import com.google.android.gms.games.PlayGamesSdk
 
@@ -38,8 +39,15 @@ class PlayGamesController(
     private var initialized = false
     private var lastSyncedScore = 0
 
+    private fun allowed() = AudienceStore.permitsOptionalRemote(activity)
+
+    fun resetLocalAuthentication() {
+        authenticated = false
+        lastSyncedScore = 0
+    }
+
     fun initialize() {
-        if (!configured || initialized) return
+        if (!allowed() || !configured || initialized) return
         try {
             PlayGamesSdk.initialize(activity)
             initialized = true
@@ -50,9 +58,10 @@ class PlayGamesController(
     }
 
     fun refreshAuthentication() {
-        if (!initialized) return
+        if (!allowed() || !initialized) return
         PlayGames.getGamesSignInClient(activity).isAuthenticated
             .addOnSuccessListener { result ->
+                if (!allowed()) return@addOnSuccessListener
                 val wasAuthenticated = authenticated
                 authenticated = result.isAuthenticated
                 if (authenticated && !wasAuthenticated) {
@@ -70,7 +79,7 @@ class PlayGamesController(
 
     /** A autenticação é automática na abertura; ação manual apenas como fallback. */
     fun requestSignIn() {
-        if (!initialized) return
+        if (!allowed() || !initialized) return
         PlayGames.getGamesSignInClient(activity).signIn()
             .addOnCompleteListener { refreshAuthentication() }
     }
@@ -79,7 +88,7 @@ class PlayGamesController(
     fun onGameFinished(score: Int) = submitScore(score)
 
     private fun submitScore(score: Int) {
-        if (!authenticated || score <= 0 || score <= lastSyncedScore) return
+        if (!allowed() || !authenticated || score <= 0 || score <= lastSyncedScore) return
         lastSyncedScore = score
         if (hasLeaderboard) {
             PlayGames.getLeaderboardsClient(activity).submitScore(leaderboardId, score.toLong())
@@ -95,16 +104,16 @@ class PlayGamesController(
     }
 
     fun showLeaderboard() {
-        if (!authenticated || !hasLeaderboard) return
+        if (!allowed() || !authenticated || !hasLeaderboard) return
         PlayGames.getLeaderboardsClient(activity).getLeaderboardIntent(leaderboardId)
-            .addOnSuccessListener { intent -> openGoogleUi(intent) }
+            .addOnSuccessListener { intent -> if (allowed()) openGoogleUi(intent) }
             .addOnFailureListener { Log.w(TAG, "Ranking indisponível", it) }
     }
 
     fun showAchievements() {
-        if (!authenticated || !hasAchievements) return
+        if (!allowed() || !authenticated || !hasAchievements) return
         PlayGames.getAchievementsClient(activity).getAchievementsIntent()
-            .addOnSuccessListener { intent -> openGoogleUi(intent) }
+            .addOnSuccessListener { intent -> if (allowed()) openGoogleUi(intent) }
             .addOnFailureListener { Log.w(TAG, "Conquistas indisponíveis", it) }
     }
 

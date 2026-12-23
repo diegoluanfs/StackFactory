@@ -11,6 +11,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.diegoluan.stackfactory.privacy.AudienceStore
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerStateListener
 import com.google.firebase.FirebaseApp
@@ -35,6 +37,7 @@ object ReferralAttribution {
     /** Executar uma vez na inicialização do aplicativo. */
     fun captureFromGooglePlay(context: Context, launchIntent: Intent? = null) {
         val app = context.applicationContext
+        if (!AudienceStore.permitsOptionalRemote(app)) return
         // Caminho de teste: APENAS APKs debuggable. Nao modifica builds de release.
         val debugBuild = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (debugBuild) {
@@ -62,10 +65,12 @@ object ReferralAttribution {
                     if (responseCode == InstallReferrerClient.InstallReferrerResponse.OK) {
                         thread(name = "sf-install-referrer", isDaemon = true) {
                             try {
+                                if (!AudienceStore.permitsOptionalRemote(app)) return@thread
                                 val details = client.installReferrer
                                 val now = System.currentTimeMillis()
                                 val installMs = details.installBeginTimestampSeconds * 1000L
                                 val code = ReferralInstallParser.parsePlayReferrer(details.installReferrer)
+                                if (!AudienceStore.permitsOptionalRemote(app)) return@thread
                                 if (!prefs(app).getBoolean(CAPTURE_COMPLETE, false)) {
                                     val editor = prefs(app).edit()
                                         .putBoolean(CAPTURE_COMPLETE, true)
@@ -103,15 +108,16 @@ object ReferralAttribution {
 
     /** Chamado quando a identidade Firebase estiver disponível ou mudar. */
     fun onAuthenticated(context: Context, uid: String?) {
-        if (uid.isNullOrBlank() || FirebaseApp.getApps(context).isEmpty()) return
+        if (!AudienceStore.permitsOptionalRemote(context) || uid.isNullOrBlank() || FirebaseApp.getApps(context).isEmpty()) return
         val app = context.applicationContext
         val request = OneTimeWorkRequestBuilder<ReferralAttributionWorker>()
+            .setInputData(workDataOf("owner_uid" to uid))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .addTag(TAG)
             .build()
         WorkManager.getInstance(app).enqueueUniqueWork(
-            "sf-referrals-$uid", ExistingWorkPolicy.KEEP, request
+            "sf-referrals-v2-$uid", ExistingWorkPolicy.KEEP, request
         )
     }
 

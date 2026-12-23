@@ -87,6 +87,7 @@ import com.diegoluan.stackfactory.integration.DebugIntegrationMode
 import com.diegoluan.stackfactory.privacy.AudienceBand
 import com.diegoluan.stackfactory.privacy.AudienceDialog
 import com.diegoluan.stackfactory.privacy.AudienceStore
+import com.diegoluan.stackfactory.privacy.AudiencePolicy
 import com.google.android.gms.ads.RequestConfiguration
 import com.diegoluan.stackfactory.ads.BannerAd
 import com.diegoluan.stackfactory.ads.bannerHeightDp
@@ -138,6 +139,7 @@ open class MainActivity : ComponentActivity() {
     private var preloadEnabled = false
     private var optionalStartupReady = false
     private var optionalServicesStarted = false
+    private var optionalRemoteServicesStarted = false
     private var consentRequested = false
     private var privacyFormActive = false
     private var adsConsentConfirmed = false
@@ -215,11 +217,10 @@ open class MainActivity : ComponentActivity() {
                 }
                 if (controllersReady && agePromptVisible) {
                     AudienceDialog { band ->
-                        applyAudience(band)
-                        agePromptVisible = false
+                        if (applyAudience(band)) agePromptVisible = false
                     }
                 }
-                if (controllersReady) {
+                if (controllersReady && (!ageScreenEnabled || audienceBand != AudienceBand.UNSET)) {
                     val gameContent: @Composable () -> Unit = {
                         key(stackAuthController.user?.uid) {
                         StackFactoryApp(
@@ -285,13 +286,18 @@ open class MainActivity : ComponentActivity() {
         if (!optionalStartupReady || !isUiActive()) return
         if (!optionalServicesStarted) {
             optionalServicesStarted = true
-            optionalOperation("referral") {
-                com.diegoluan.stackfactory.referral.ReferralAttribution.captureFromGooglePlay(this, intent)
-            }
             optionalOperation("mission reminders") { MissionReminderScheduler.schedule(this) }
-            optionalOperation("Play Games initialization") { playGamesController.initialize() }
         }
-        optionalOperation("Play Games refresh") { playGamesController.refreshAuthentication() }
+        if (AudienceStore.permitsOptionalRemote(this)) {
+            if (!optionalRemoteServicesStarted) {
+                optionalRemoteServicesStarted = true
+                optionalOperation("referral") {
+                    com.diegoluan.stackfactory.referral.ReferralAttribution.captureFromGooglePlay(this, intent)
+                }
+                optionalOperation("Play Games initialization") { playGamesController.initialize() }
+            }
+            optionalOperation("Play Games refresh") { playGamesController.refreshAuthentication() }
+        }
         requestAdsConsent()
         checkForPlayUpdate()
     }
@@ -355,9 +361,9 @@ open class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun applyAudience(band: AudienceBand) {
+    private fun applyAudience(band: AudienceBand): Boolean {
         val previous = audienceBand
-        if (!AudienceStore.save(this, band)) return
+        if (!AudienceStore.save(this, band)) return false
         audienceBand = band
         if (previous != band) {
             // A new age declaration never silently inherits an Analytics permission.
@@ -366,8 +372,13 @@ open class MainActivity : ComponentActivity() {
             consentRequested = false
             disableAds()
             privacyRequired = false
-            if (optionalStartupReady && isUiActive()) requestAdsConsent()
+            if (!AudienceStore.permitsOptionalRemote(this)) {
+                optionalRemoteServicesStarted = false
+                if (::playGamesController.isInitialized) playGamesController.resetLocalAuthentication()
+            }
+            if (optionalStartupReady && isUiActive()) startOptionalServices()
         }
+        return true
     }
 
     private fun requestAdsConsent() {
@@ -530,7 +541,6 @@ private fun StackFactoryApp(
     LaunchedEffect(signedUid) {
         optionalOperation("authenticated telemetry foreground") { StackTelemetry.onForeground(context) }
         optionalOperation("resume account telemetry deletion") { StackTelemetry.onIdentityAvailable(context) }
-        signedUid?.let { uid -> optionalOperation("authenticated referral") { com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, uid) } }
         signedUid?.let { uid ->
             runCatching { cloudProgress.schedule(uid) }
                 .onFailure { Log.w("StackProgress", "Could not schedule cloud backup", it) }
@@ -539,6 +549,14 @@ private fun StackFactoryApp(
                     Log.d("StackProgress", "Automatic record recovery: $result")
                 }
             }.onFailure { Log.w("StackProgress", "Could not request record recovery", it) }
+        }
+    }
+    val optionalRemoteAllowed = AudiencePolicy.optionalRemoteAllowed(audienceBand)
+    LaunchedEffect(signedUid, optionalRemoteAllowed) {
+        if (optionalRemoteAllowed && signedUid != null) {
+            optionalOperation("authenticated referral") {
+                com.diegoluan.stackfactory.referral.ReferralAttribution.onAuthenticated(context, signedUid)
+            }
         }
     }
     val missionManager = remember(context) { DailyMissionManager(context) }
@@ -702,6 +720,7 @@ private fun StackFactoryApp(
             accountError = authController.error,
             accountCollision = authController.accountCollision,
             referralUid = signedUid,
+            referralAllowed = optionalRemoteAllowed,
             guestAccount = authController.user?.isAnonymous == true,
             onGoogleAuth = { authController.signInWithGoogle() },
             onConnectAccount = { authController.showLogin() },
@@ -714,7 +733,7 @@ private fun StackFactoryApp(
             lumisState = lumisState,
             coreView = coreView,
             onCoreRefresh = refreshCore,
-            playGamesAvailable = playGamesController.configured,
+            playGamesAvailable = optionalRemoteAllowed && playGamesController.configured,
             playGamesConnected = playGamesController.authenticated,
             showLeaderboard = playGamesController.hasLeaderboard,
             showAchievements = playGamesController.hasAchievements,
@@ -800,7 +819,8 @@ fun StartScreen(
     coreView: CoreView = CoreView(CoreStatus.VISITOR),
     onCoreRefresh: () -> Unit = {},
     telemetryCollectionApproved: Boolean = false,
-    telemetryStoredOptIn: Boolean = false
+    telemetryStoredOptIn: Boolean = false,
+    referralAllowed: Boolean = false
 ) {
     val primaryColor = Color(0xFF1A6786)
     val context = LocalContext.current
@@ -809,7 +829,7 @@ fun StartScreen(
     // A conta fica no canto superior direito, sem ocupar o centro do menu.
     var accountMenuOpen by remember { mutableStateOf(false) }
     var statsInfoOpen by remember { mutableStateOf(false) }
-    var referralOpen by remember { mutableStateOf(false) }
+    var referralOpen by remember(referralAllowed) { mutableStateOf(false) }
     var signOutConfirmOpen by remember { mutableStateOf(false) }
     var deleteAccountDialogOpen by remember { mutableStateOf(false) }
     val accountMenuWidth = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1) - 32).coerceIn(220, 320).dp
@@ -1046,14 +1066,16 @@ fun StartScreen(
                     LumisStoreCard(onCoreRefresh)
                     Spacer(Modifier.height(8.dp))
                     if (referralUid != null) {
-                        ProfileMenuAction(
-                            "Indicar amigo",
-                            onClick = {
-                                accountMenuOpen = false
-                                referralOpen = true
-                            },
-                            prominent = true
-                        )
+                        if (referralAllowed) {
+                            ProfileMenuAction(
+                                "Indicar amigo",
+                                onClick = {
+                                    accountMenuOpen = false
+                                    referralOpen = true
+                                },
+                                prominent = true
+                            )
+                        }
                         ProfileMenuAction("Excluir conta e dados", onClick = {
                             accountMenuOpen = false
                             deleteAccountDialogOpen = true
@@ -1182,7 +1204,7 @@ fun StartScreen(
                 onDismiss = { deleteAccountDialogOpen = false }
             )
         }
-        if (referralOpen && referralUid != null) {
+        if (referralOpen && referralAllowed && referralUid != null) {
             com.diegoluan.stackfactory.referral.ReferralDialog(
                 uid = referralUid,
                 isGuest = guestAccount,

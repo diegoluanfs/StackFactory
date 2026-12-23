@@ -12,7 +12,7 @@ from verify_release_aab import (
 
 CERT = "AB:" * 31 + "AB"
 MANIFEST_RELEASE = MANIFEST.replace(REMOVALS, "").replace(
-    "<manifest ", '<manifest package="com.diegoluan.stackfactory" android:versionCode="14" android:versionName="1.9.4" '
+    "<manifest ", '<manifest package="com.diegoluan.stackfactory" android:versionCode="15" android:versionName="1.9.5" '
 ).replace("<application ", '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/><application ')
 
 
@@ -33,31 +33,31 @@ class ReleaseAabVerifyTest(unittest.TestCase):
         return target
 
     def test_manifest_passes(self):
-        self.assertGreater(verify_manifest(MANIFEST_RELEASE, "1.9.4", 14), 10)
+        self.assertGreater(verify_manifest(MANIFEST_RELEASE, "1.9.5", 15), 10)
 
     def test_old_version_rejected(self):
         with self.assertRaisesRegex(ValueError, "versionCode"):
-            verify_manifest(MANIFEST_RELEASE.replace('versionCode="14"', 'versionCode="13"'), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace('versionCode="15"', 'versionCode="14"'), "1.9.5", 15)
 
     def test_wrong_package_rejected(self):
         with self.assertRaisesRegex(ValueError, "application ID"):
-            verify_manifest(MANIFEST_RELEASE.replace("com.diegoluan.stackfactory", "com.example.other"), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace("com.diegoluan.stackfactory", "com.example.other"), "1.9.5", 15)
 
     def test_debuggable_rejected(self):
         with self.assertRaisesRegex(ValueError, "Debuggable"):
-            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:debuggable="true" '), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:debuggable="true" '), "1.9.5", 15)
 
     def test_test_only_rejected(self):
         with self.assertRaisesRegex(ValueError, "Test-only"):
-            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:testOnly="true" '), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:testOnly="true" '), "1.9.5", 15)
 
     def test_target_sdk_rejected(self):
         with self.assertRaisesRegex(ValueError, "target SDK"):
-            verify_manifest(MANIFEST_RELEASE.replace('targetSdkVersion="37"', 'targetSdkVersion="36"'), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace('targetSdkVersion="37"', 'targetSdkVersion="36"'), "1.9.5", 15)
 
     def test_manifest_compliance_rejected(self):
         with self.assertRaisesRegex(ValueError, "manifest audit failed"):
-            verify_manifest(MANIFEST_RELEASE.replace('firebase_analytics_collection_enabled" android:value="false"', 'firebase_analytics_collection_enabled" android:value="true"'), "1.9.4", 14)
+            verify_manifest(MANIFEST_RELEASE.replace('firebase_analytics_collection_enabled" android:value="false"', 'firebase_analytics_collection_enabled" android:value="true"'), "1.9.5", 15)
 
     def test_archive_mapping_match(self):
         mapping = self.root / "mapping.txt"
@@ -104,8 +104,8 @@ class ReleaseAabVerifyTest(unittest.TestCase):
     def test_source_version(self):
         source = self.root / "app/build.gradle.kts"
         source.parent.mkdir()
-        source.write_text('versionCode = 14\nversionName = "1.9.4"\n', encoding="utf-8")
-        self.assertEqual(version_from_source(self.root), ("1.9.4", 14))
+        source.write_text('versionCode = 15\nversionName = "1.9.5"\n', encoding="utf-8")
+        self.assertEqual(version_from_source(self.root), ("1.9.5", 15))
 
 
 if __name__ == "__main__":

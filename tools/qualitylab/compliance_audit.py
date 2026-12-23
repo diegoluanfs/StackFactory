@@ -41,7 +41,10 @@ TOKEN_CHECKS = {
     "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "AudienceDialog",
         "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
-        "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel("),
+        "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel(", "audienceBand != AudienceBand.UNSET", "referralAllowed = optionalRemoteAllowed", "if (referralOpen && referralAllowed && referralUid != null)", "optionalRemoteAllowed && playGamesController.configured"),
+    "stackfactory/playgames/PlayGamesController.kt": ("AudienceStore.permitsOptionalRemote", "if (!allowed() || !configured", "if (!allowed() || !authenticated", "resetLocalAuthentication"),
+    "stackfactory/referral/ReferralAttribution.kt": ("AudienceStore.permitsOptionalRemote", 'workDataOf("owner_uid" to uid)', "return@thread"),
+    "stackfactory/referral/ReferralAttributionWorker.kt": ("AudienceStore.permitsOptionalRemote", 'inputData.getString("owner_uid") != uid', "FirebaseAuth.getInstance().currentUser?.uid == uid", "if (!allowed()) return Result.success()"),
     "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
     "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel(", "sf_email_input", "sf_password_input", "sf_email_submit", "sf_email_switch_register", "sf_email_switch_login", "sf_email_reset", "AuthFeedback(error, notice)", "mutableStateOf(if (startInRegistration) EmailMode.REGISTER else EmailMode.LOGIN)", "sf_auth_diagnostic"),
     "stackfactory/AppVersionLabel.kt": ("PackageInfoCompat.getLongVersionCode(info)", "info.versionName", "FLAG_DEBUGGABLE", "sf_app_version"),
@@ -91,7 +94,7 @@ def manifest_checks(manifest, merged=False):
     if merged:
         checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
         checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
-                       manifest.get(ANDROID+"versionCode") == "14" and manifest.get(ANDROID+"versionName") == "1.9.4"))
+                       manifest.get(ANDROID+"versionCode") == "15" and manifest.get(ANDROID+"versionName") == "1.9.5"))
     return checks
 
 
@@ -112,8 +115,8 @@ def audit(root, merged_release_manifest=None):
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
     checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    checks.append(("version 1.9.4 code 14", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["14"] and
-                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.4"]))
+    checks.append(("version 1.9.5 code 15", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["15"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.5"]))
     for key in ("isMinifyEnabled = true", "isShrinkResources = true", 'check(file("google-services.json").isFile)', 'apply(plugin = "com.google.gms.google-services")'):
         checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"

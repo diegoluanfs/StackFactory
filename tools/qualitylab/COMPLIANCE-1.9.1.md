@@ -1,6 +1,6 @@
-# StackFactory 1.9.4 — compliance, stability and integrations
+# StackFactory 1.9.5 — compliance, stability and integrations
 
-Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.4 / code 14; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
+Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.5 / code 15; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
 
 ## Implemented
 - Privacy and account deletion accessible before login and in the account menu; email registration, login, password recovery, Google login, mandatory authenticated account and UID-scoped deletion safeguards.
@@ -32,3 +32,8 @@ See INTEGRATION-TESTING.md for offline full local runner and online Firebase Deb
 - Email/password was enabled in the live StackFactory Firebase Authentication console with owner authorization. Google and Anonymous providers were left unchanged. Email-link login remains disabled. A real device sign-up/sign-in and recovery test is still required.
 - Login form is displayed immediately, with explicit registration and password recovery. Debug diagnostics show only stable codes; release users see localized guidance.
 - Missing Firebase configuration now fails the build rather than producing an unusable APK.
+
+## 1.9.5: audience and resubmission preparation
+- Wait for the first age declaration before the login/game UI in normal release and explicitly enabled Firebase debug. A declined age remains unknown; necessary account access and deletion are preserved. This does not independently establish compliance for a child account.
+- Optional Play Games and install-referrer/Firestore referral operations now check adult classification at entry and before asynchronous use; the menu hides those options otherwise, without hiding the account or deletion action. Referral work is bound to its queued UID; prior work without a UID exits. Network calls already in flight and SDK-internal behavior must be verified on-device; this is not a guarantee of zero data transfer.
+- Version code 15 is provisional until the actual highest uploaded code is checked across all tracks. Capture real screenshots, including the avatar and reward surfaces for internal audience review, via the new local script. Do not submit older screenshots or conceptual art as gameplay.

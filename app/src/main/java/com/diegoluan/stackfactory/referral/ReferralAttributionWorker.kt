@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.diegoluan.stackfactory.privacy.AudienceStore
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -25,17 +26,23 @@ class ReferralAttributionWorker(context: Context, params: WorkerParameters) : Wo
 
     override fun doWork(): Result {
         val app = applicationContext
-        if (FirebaseApp.getApps(app).isEmpty()) return Result.success()
+        if (!AudienceStore.permitsOptionalRemote(app) || FirebaseApp.getApps(app).isEmpty()) return Result.success()
         val user = FirebaseAuth.getInstance().currentUser ?: return Result.success()
         val uid = user.uid
+        if (inputData.getString("owner_uid") != uid) return Result.success()
+        fun allowed() = !isStopped && AudienceStore.permitsOptionalRemote(app) &&
+            FirebaseAuth.getInstance().currentUser?.uid == uid
         val database = FirebaseFirestore.getInstance()
         val ownCode = ReferralLinks.codeForUid(uid)
         try {
             // Cadastrar o código do indicador antes de tentar atribuir a instalação.
             // O documento é imutável e vinculado ao UID de quem o publicou.
             val ownRef = database.collection("referral_codes").document(ownCode)
+            if (!allowed()) return Result.success()
             val own = Tasks.await(ownRef.get(Source.SERVER), 20, TimeUnit.SECONDS)
+            if (!allowed()) return Result.success()
             if (!own.exists()) {
+                if (!allowed()) return Result.success()
                 Tasks.await(ownRef.set(mapOf(
                     "uid" to uid,
                     "code" to ownCode,
@@ -47,6 +54,7 @@ class ReferralAttributionWorker(context: Context, params: WorkerParameters) : Wo
                 return Result.failure()
             }
 
+            if (!allowed()) return Result.success()
             val pending = ReferralAttribution.pendingCode(app) ?: return Result.success()
             if (ReferralAttribution.attributedUid(app) != null) return Result.success()
             if (pending == ownCode) {
@@ -68,16 +76,20 @@ class ReferralAttributionWorker(context: Context, params: WorkerParameters) : Wo
             }
 
             val dest = database.collection("referral_attributions").document(uid)
+            if (!allowed()) return Result.success()
             val already = Tasks.await(dest.get(Source.SERVER), 20, TimeUnit.SECONDS)
+            if (!allowed()) return Result.success()
             if (already.exists()) {
                 // O UID de destino só pode ter uma indicação, mesmo em outra instalação.
                 ReferralAttribution.markAttributed(app, uid)
                 return Result.success()
             }
+            if (!allowed()) return Result.success()
             val inviter = Tasks.await(
                 database.collection("referral_codes").document(pending).get(Source.SERVER),
                 20, TimeUnit.SECONDS
             )
+            if (!allowed()) return Result.success()
             if (!inviter.exists()) {
                 // Pode ser um convite válido cujo emissor ainda não abriu a versão nova.
                 ReferralAttribution.saveError(app, "Aguardando código do indicador")
@@ -89,6 +101,7 @@ class ReferralAttributionWorker(context: Context, params: WorkerParameters) : Wo
                 return Result.success()
             }
             // Regras Firestore fazem a verificação da relação entre código e UID.
+            if (!allowed()) return Result.success()
             Tasks.await(dest.set(mapOf(
                 "referred_uid" to uid,
                 "referrer_uid" to referrerUid,
@@ -102,6 +115,7 @@ class ReferralAttributionWorker(context: Context, params: WorkerParameters) : Wo
             Log.i(tag, "Indicação registrada com sucesso (não verificada para recompensa)")
             return Result.success()
         } catch (error: Exception) {
+            if (!allowed()) return Result.success()
             val cause = generateSequence(error as Throwable?) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>().firstOrNull()
             val status = cause?.code

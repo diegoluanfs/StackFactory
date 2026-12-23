@@ -1,6 +1,6 @@
-# StackFactory 1.9.4 / build 14 — geração manual do AAB
+# StackFactory 1.9.5 / build 15 — geração manual do AAB
 
-Este procedimento mantém o código na branch fix/compliance-v1.9.1. Não cria chaves, não assina automaticamente, não faz upload, e não publica em nenhuma trilha. Não pressupõe que a conta Play Console esteja ativa. Confirme a conta correta e o maior código usado em todas as trilhas/rascunhos. Se 14 já tiver sido usado, ajuste versionName/versionCode em um patch revisado antes de gerar outro AAB.
+Este procedimento mantém o código na branch fix/compliance-v1.9.1. Não cria chaves, não assina automaticamente, não faz upload, e não publica em nenhuma trilha. Não pressupõe que a conta Play Console esteja ativa. Confirme a conta correta e o maior código usado em todas as trilhas/rascunhos. Se 15 já tiver sido usado, ajuste versionName/versionCode em um patch revisado antes de gerar outro AAB.
 
 ## 1. Preparar no PowerShell
 

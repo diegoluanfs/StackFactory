@@ -24,5 +24,10 @@ The Play Console rejection concerns the actual target audience, not only marketi
 Gate status: OPEN until the actual visual and operational evidence is reviewed.
 
 
-## 1.9.4 — configuração atual (mantida desde 1.9.1)
+## 1.9.5 — configuração atual (evolução desde 1.9.1)
 A versão candidata agora habilita AdMob não personalizado e Analytics/Crashlytics mediante condições de idade adulta e consentimento. Menores e idade desconhecida continuam sem coleta/ads opcionais. Confirme no dispositivo e nos consoles antes de afirmar conformidade. Consulte INTEGRATION-TESTING.md; a declaração de público e a revisão da apresentação continuam necessárias.
+
+### Revalidação 1.9.5
+- Testar quatro estados: não informado, criança, adolescente, adulto; verificar a ausência de requests opcionais de Play Games e indicação nos três primeiros, inclusive após troca de conta e revisão da idade. Testar também as operações necessárias de conta e exclusão.
+- Medir inicialização automática de SDKs e tráfego real (inclusive upgrade). A restrição é aplicada às chamadas do app, não certifica SDKs nem cancela chamadas já em voo. Avaliar separadamente o acesso/consentimento de menores para autenticação, armazenamento de progresso e serviços de conta; esta versão não bloqueia esses fluxos apenas por idade.
+- Capturar app real e revisar toda apresentação, incluindo catálogo, recompensas e páginas padrão e Bronze. Adolescentes e adultos continuam sendo o público pretendido; declarar somente idades realmente atendidas.

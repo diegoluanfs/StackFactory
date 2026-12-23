@@ -10,7 +10,7 @@ META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for ke
 MANIFEST = f'<manifest {NS}>{REMOVALS}<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/><application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
 DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
-GRADLE = 'versionCode = 14\nversionName = "1.9.4"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
+GRADLE = 'versionCode = 15\nversionName = "1.9.5"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
 
 
 class ComplianceAuditTest(unittest.TestCase):
@@ -70,12 +70,19 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))["no purchase lab in release"])
 
     def test_wrong_version(self):
-        self.write("app/build.gradle.kts", GRADLE.replace("14", "13"))
-        self.assertFalse(dict(audit(self.root))["version 1.9.4 code 14"])
+        self.write("app/build.gradle.kts", GRADLE.replace("15", "14"))
+        self.assertFalse(dict(audit(self.root))["version 1.9.5 code 15"])
 
     def test_missing_audience_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/ads/AdReleasePolicy.kt", "Mode.DEMO")
         self.assertFalse(dict(audit(self.root))["stackfactory/ads/AdReleasePolicy.kt"])
+
+    def test_optional_remote_sdk_guards(self):
+        for path in ("stackfactory/playgames/PlayGamesController.kt", "stackfactory/referral/ReferralAttribution.kt", "stackfactory/referral/ReferralAttributionWorker.kt"):
+            with self.subTest(path=path):
+                self.write("app/src/main/java/com/diegoluan/" + path,
+                           " ".join(TOKEN_CHECKS[path]).replace("AudienceStore.permitsOptionalRemote", "true"))
+                self.assertFalse(dict(audit(self.root))[path])
 
     def test_missing_analytics_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/telemetry/StackTelemetry.kt", "")
@@ -125,7 +132,7 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))['no gameplay lab in release'])
 
     def test_merged_permission_detected(self):
-        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="14" android:versionName="1.9.4" ')
+        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="15" android:versionName="1.9.5" ')
         parsed = ET.fromstring(merged)
         self.assertTrue(all(ok for _, ok in manifest_checks(parsed, merged=True)))
         ET.SubElement(parsed, "uses-permission", {ANDROID+"name": TRACKING_PERMISSIONS[0]})

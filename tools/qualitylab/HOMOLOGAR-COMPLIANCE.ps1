@@ -64,8 +64,8 @@ function Assert-OfflineEmulator {
 Push-Location $root
 try {
     if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
-    if ($HighestUsedVersionCode -ge 14) { throw 'Play Console already used code 14 or higher. Increment versionCode before generating the AAB.' }
-    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 14 before upload.' }
+    if ($HighestUsedVersionCode -ge 15) { throw 'Play Console already used code 15 or higher. Increment versionCode before generating the AAB.' }
+    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 15 before upload.' }
     if (-not (Test-Path '.\app\google-services.json')) {
         throw 'app/google-services.json is required locally to validate Analytics. Do not commit credentials/configuration.'
     }
