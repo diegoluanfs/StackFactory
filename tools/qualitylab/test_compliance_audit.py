@@ -7,10 +7,10 @@ import xml.etree.ElementTree as ET
 NS = 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"'
 REMOVALS = ''.join(f'<uses-permission android:name="{key}" tools:node="remove"/>' for key in TRACKING_PERMISSIONS)
 META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for key in DEFAULTS)
-MANIFEST = f'<manifest {NS}>{REMOVALS}<application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
+MANIFEST = f'<manifest {NS}>{REMOVALS}<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/><application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
 DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
-GRADLE = 'versionCode = 13\nversionName = "1.9.3"\nisMinifyEnabled = true\nisShrinkResources = true\n'
+GRADLE = 'versionCode = 14\nversionName = "1.9.4"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
 
 
 class ComplianceAuditTest(unittest.TestCase):
@@ -70,8 +70,8 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))["no purchase lab in release"])
 
     def test_wrong_version(self):
-        self.write("app/build.gradle.kts", GRADLE.replace("13", "12"))
-        self.assertFalse(dict(audit(self.root))["version 1.9.3 code 13"])
+        self.write("app/build.gradle.kts", GRADLE.replace("14", "13"))
+        self.assertFalse(dict(audit(self.root))["version 1.9.4 code 14"])
 
     def test_missing_audience_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/ads/AdReleasePolicy.kt", "Mode.DEMO")
@@ -96,7 +96,20 @@ class ComplianceAuditTest(unittest.TestCase):
     def test_duplicate_email_entry_detected(self):
         path = "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthScreen.kt"
         self.write(path, " ".join(TOKEN_CHECKS["stackfactory/auth/StackAuthScreen.kt"]) + " sf_login_register")
-        self.assertFalse(dict(audit(self.root))["single email entry on welcome screen"])
+        self.assertFalse(dict(audit(self.root))["direct login form with explicit account creation"])
+
+    def test_hidden_email_form_detected(self):
+        path = "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthScreen.kt"
+        self.write(path, " ".join(TOKEN_CHECKS["stackfactory/auth/StackAuthScreen.kt"]) + " sf_login_email")
+        self.assertFalse(dict(audit(self.root))["direct login form with explicit account creation"])
+
+    def test_missing_firebase_plugin_detected(self):
+        self.write("app/build.gradle.kts", GRADLE.replace('apply(plugin = "com.google.gms.google-services")', ''))
+        self.assertFalse(dict(audit(self.root))['apply(plugin = "com.google.gms.google-services")'])
+
+    def test_missing_network_permission_detected(self):
+        self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace('<uses-permission android:name="android.permission.INTERNET"/>', ''))
+        self.assertFalse(dict(audit(self.root))["network permissions for Firebase"])
 
     def test_guest_bypass_detected(self):
         path = 'stackfactory/auth/StackAuthScreen.kt'
@@ -112,7 +125,7 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))['no gameplay lab in release'])
 
     def test_merged_permission_detected(self):
-        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="13" android:versionName="1.9.3" ')
+        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="14" android:versionName="1.9.4" ')
         parsed = ET.fromstring(merged)
         self.assertTrue(all(ok for _, ok in manifest_checks(parsed, merged=True)))
         ET.SubElement(parsed, "uses-permission", {ANDROID+"name": TRACKING_PERMISSIONS[0]})

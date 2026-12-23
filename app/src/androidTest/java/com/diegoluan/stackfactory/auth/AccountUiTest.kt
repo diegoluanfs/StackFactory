@@ -62,11 +62,15 @@ class AccountUiTest {
         node("sf_login_guest").assertDoesNotExist()
         node("sf_login_offline").assertDoesNotExist()
         node("sf_login_register").assertDoesNotExist()
-        node("sf_email_switch_register").assertDoesNotExist()
+        node("sf_email_switch_register").assertExists()
+        node("sf_email_input").assertIsDisplayed()
+        node("sf_password_input").assertIsDisplayed()
+        node("sf_email_submit").assertIsNotEnabled()
+        node("sf_login_email").assertDoesNotExist()
         node("sf_login_google").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf("google"), actions); busy.value = true }
-        for (name in listOf("google", "email")) {
-            node("sf_login_$name").performScrollTo().assertIsNotEnabled()
+        for (tag in listOf("sf_login_google", "sf_email_input", "sf_password_input", "sf_email_switch_register", "sf_email_submit")) {
+            node(tag).performScrollTo().assertIsNotEnabled()
         }
         node("sf_login_busy").performScrollTo().assertIsDisplayed()
     }
@@ -86,7 +90,6 @@ class AccountUiTest {
         val actions = mutableListOf<Pair<String, String>>()
         mount { StackLoginContent(false, null, false,
             onEmail = { email, password -> actions.add(email to password) }) }
-        node("sf_login_email").performScrollTo().performClick()
         node("sf_email_submit").performScrollTo().assertIsNotEnabled()
         node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
         node("sf_email_submit").performScrollTo().assertIsNotEnabled()
@@ -99,7 +102,6 @@ class AccountUiTest {
         val actions = mutableListOf<Pair<String, String>>()
         mount { StackLoginContent(false, null, false,
             onRegister = { email, password -> actions.add(email to password) }) }
-        node("sf_login_email").performScrollTo().performClick()
         node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
         node("sf_email_switch_register").performScrollTo().performClick()
         node("sf_email_input").performScrollTo().assertTextContains("example@example.invalid")
@@ -118,7 +120,6 @@ class AccountUiTest {
         val busy = mutableStateOf(false)
         mount { StackLoginContent(busy.value, error.value, false,
             onRegister = { _, _ -> busy.value = true }) }
-        node("sf_login_email").performScrollTo().performClick()
         node("sf_email_switch_register").performScrollTo().performClick()
         node("sf_email_input").performScrollTo().performTextInput("example@example.invalid")
         node("sf_password_input").performScrollTo().performTextInput("synthetic-password")
@@ -135,10 +136,23 @@ class AccountUiTest {
         node("sf_email_input").performScrollTo().assertTextContains("example@example.invalid")
     }
 
+    @Test fun debugErrorIsVisibleWithoutLosingRegistrationForm() {
+        mount { StackLoginContent(false, "Método indisponível", false,
+            diagnostic = "ERROR_OPERATION_NOT_ALLOWED", startInRegistration = true) }
+        node("sf_email_input").assertExists()
+        node("sf_confirm_password_input").assertExists()
+        node("sf_auth_diagnostic").performScrollTo().assertTextContains("ERROR_OPERATION_NOT_ALLOWED", substring = true)
+        node("sf_login_google").performScrollTo().assertIsEnabled()
+    }
+
+    @Test fun noDiagnosticWhenNotProvided() {
+        mount { StackLoginContent(false, "Falha de conexão", false) }
+        node("sf_auth_diagnostic").assertDoesNotExist()
+    }
+
     @Test fun recoveryRequiresEmailButNotPassword() {
         val actions = mutableListOf<String>()
         mount { StackLoginContent(false, null, false, onReset = { actions.add(it) }) }
-        node("sf_login_email").performScrollTo().performClick()
         node("sf_email_reset").performScrollTo().performClick()
         node("sf_password_input").assertDoesNotExist()
         node("sf_email_submit").performScrollTo().assertIsNotEnabled()

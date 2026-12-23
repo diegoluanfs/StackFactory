@@ -23,8 +23,8 @@ class AppVersionUiTest {
     private fun assertActualVersion() {
         val context = compose.activity
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        assertEquals("1.9.3", info.versionName)
-        assertEquals(13L, PackageInfoCompat.getLongVersionCode(info))
+        assertEquals("1.9.4", info.versionName)
+        assertEquals(14L, PackageInfoCompat.getLongVersionCode(info))
         compose.onNodeWithTag("sf_app_version").assertIsDisplayed()
             .assertTextEquals("v${info.versionName} • build ${PackageInfoCompat.getLongVersionCode(info)}\nDEBUG")
     }

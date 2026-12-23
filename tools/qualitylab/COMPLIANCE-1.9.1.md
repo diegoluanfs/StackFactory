@@ -1,6 +1,6 @@
-# StackFactory 1.9.3 — compliance, stability and integrations
+# StackFactory 1.9.4 — compliance, stability and integrations
 
-Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.3 / code 13; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
+Base main: 68c91e5. The candidate on fix/compliance-v1.9.1 has version 1.9.4 / code 14; verify the highest used Play code before creating the bundle. No signed AAB created by these scripts.
 
 ## Implemented
 - Privacy and account deletion accessible before login and in the account menu; email registration, login, password recovery, Google login, mandatory authenticated account and UID-scoped deletion safeguards.
@@ -27,3 +27,8 @@ See INTEGRATION-TESTING.md for offline full local runner and online Firebase Deb
 ## 1.9.3 account UX and diagnostics
 - One email entry point; form switches between sign-in, registration and recovery. Errors remain visible alongside the entered email; password state is transient only. Authentication failure logs contain operation and sanitized SDK error code, not credentials.
 - Confirm the real Firebase Email/Password provider and policy before release. Static or emulator tests cannot validate production configuration.
+
+## 1.9.4: direct authentication form
+- Email/password was enabled in the live StackFactory Firebase Authentication console with owner authorization. Google and Anonymous providers were left unchanged. Email-link login remains disabled. A real device sign-up/sign-in and recovery test is still required.
+- Login form is displayed immediately, with explicit registration and password recovery. Debug diagnostics show only stable codes; release users see localized guidance.
+- Missing Firebase configuration now fails the build rather than producing an unusable APK.

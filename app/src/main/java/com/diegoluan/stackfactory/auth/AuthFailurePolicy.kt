@@ -12,7 +12,7 @@ internal object AuthFailurePolicy {
         "ERROR_TOO_MANY_REQUESTS", "ERROR_QUOTA_EXCEEDED" -> "Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente."
         "ERROR_OPERATION_NOT_ALLOWED", "ERROR_ADMIN_RESTRICTED_OPERATION" ->
             "Este método de acesso ou cadastro não está disponível no momento. Entre com Google ou tente novamente mais tarde."
-        "ERROR_INVALID_API_KEY", "ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_APP_CREDENTIAL",
+        "ERROR_INVALID_API_KEY", "ERROR_API_KEY_SERVICE_BLOCKED", "ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_APP_CREDENTIAL",
         "ERROR_MISSING_APP_CREDENTIAL", "ERROR_APP_NOT_VERIFIED", "ERROR_INVALID_APP_ID",
         "ERROR_CAPTCHA_CHECK_FAILED", "ERROR_RECAPTCHA_NOT_ENABLED" ->
             "Não foi possível validar este aplicativo no serviço de conta. Atualize o aplicativo ou contate o suporte."

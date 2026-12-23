@@ -6,11 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Firebase e opcional enquanto nao houver google-services.json.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-    apply(plugin = "com.google.firebase.crashlytics")
+// Authentication is mandatory. Fail configuration rather than ship an APK with no Firebase app.
+check(file("google-services.json").isFile) {
+    "Missing app/google-services.json. Restore the StackFactory Firebase configuration before building."
 }
+apply(plugin = "com.google.gms.google-services")
+apply(plugin = "com.google.firebase.crashlytics")
 
 android {
     namespace = "com.diegoluan.stackfactory"
@@ -25,9 +26,9 @@ android {
         minSdk = 24
         targetSdk = 37
 
-        // StackFactory 1.9.3. Confirm code 13 exceeds every previously used Play versionCode.
-        versionCode = 13
-        versionName = "1.9.3"
+        // StackFactory 1.9.4. Confirm code 14 exceeds every previously used Play versionCode.
+        versionCode = 14
+        versionName = "1.9.4"
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"

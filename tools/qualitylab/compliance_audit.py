@@ -43,11 +43,11 @@ TOKEN_CHECKS = {
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
         "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel("),
     "stackfactory/StackFactoryApplication.kt": ("StackTelemetry.applyStartupPrivacy(this)",),
-    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel(", "sf_login_email", "sf_email_switch_register", "sf_email_switch_login", "sf_email_reset", "AuthFeedback(error, notice)"),
+    "stackfactory/auth/StackAuthScreen.kt": ("PrivacyCenterButton()", "!controller.hasAccount -> StackLoginScreen(controller)", "onRegister", "onReset", "R.drawable.sf_google_g", "AppVersionLabel(", "sf_email_input", "sf_password_input", "sf_email_submit", "sf_email_switch_register", "sf_email_switch_login", "sf_email_reset", "AuthFeedback(error, notice)", "mutableStateOf(if (startInRegistration) EmailMode.REGISTER else EmailMode.LOGIN)", "sf_auth_diagnostic"),
     "stackfactory/AppVersionLabel.kt": ("PackageInfoCompat.getLongVersionCode(info)", "info.versionName", "FLAG_DEBUGGABLE", "sf_app_version"),
     "stackfactory/game/GameScreen.kt": ("GameUiTags.HUD_MENU", "GameUiTags.PAUSE_MENU", "onClick = { requestExitConfirmation() }",
         "exitConfirmation.restorePaused", "GameExitConfirmationDialog", "onDismissRequest = onCancel", "confirmExitToMenu()"),
-    "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)", "reportAuthFailure", "prepareIdentityChange"),
+    "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)", "reportAuthFailure", "prepareIdentityChange", "FLAG_DEBUGGABLE", "diagnosticCode", "ERROR_FIREBASE_NOT_CONFIGURED"),
     "stackfactory/auth/AuthFailurePolicy.kt": ("ERROR_OPERATION_NOT_ALLOWED", "ERROR_NETWORK_REQUEST_FAILED", "ERROR_WEAK_PASSWORD", "safeCode", "ERROR_TOO_MANY_REQUESTS"),
     "stackfactory/telemetry/StatisticsConsentDialog.kt": ("onChoice(true)", "onChoice(false)"),
     "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
@@ -87,10 +87,11 @@ def manifest_checks(manifest, merged=False):
         checks.append((prefix + key + " absent" if merged else key + " removed in merge",
                        not entries if merged else len(entries) == 1 and entries[0].get(TOOLS + "node") == "remove"))
     checks.append((prefix + "no precise/coarse GPS permission", not names.intersection(LOCATION)))
+    checks.append((prefix + "network permissions for Firebase", {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}.issubset(names)))
     if merged:
         checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
         checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
-                       manifest.get(ANDROID+"versionCode") == "13" and manifest.get(ANDROID+"versionName") == "1.9.3"))
+                       manifest.get(ANDROID+"versionCode") == "14" and manifest.get(ANDROID+"versionName") == "1.9.4"))
     return checks
 
 
@@ -111,9 +112,9 @@ def audit(root, merged_release_manifest=None):
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
     checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    checks.append(("version 1.9.3 code 13", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["13"] and
-                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.3"]))
-    for key in ("isMinifyEnabled = true", "isShrinkResources = true"):
+    checks.append(("version 1.9.4 code 14", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["14"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.4"]))
+    for key in ("isMinifyEnabled = true", "isShrinkResources = true", 'check(file("google-services.json").isFile)', 'apply(plugin = "com.google.gms.google-services")'):
         checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"
     for relative, tokens in TOKEN_CHECKS.items():
@@ -124,7 +125,7 @@ def audit(root, merged_release_manifest=None):
     auth_controller = (base / "stackfactory/auth/StackAuthController.kt").read_text(encoding="utf-8")
     forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")
     checks.append(("no guest or offline authentication bypass", not any(token in auth_screen + auth_controller for token in forbidden)))
-    checks.append(("single email entry on welcome screen", "sf_login_register" not in auth_screen and "sf_login_reset" not in auth_screen))
+    checks.append(("direct login form with explicit account creation", "sf_login_email" not in auth_screen and "sf_login_register" not in auth_screen and "sf_login_reset" not in auth_screen and "mutableStateOf(if (startInRegistration) EmailMode.REGISTER else EmailMode.LOGIN)" in auth_screen))
     if merged_release_manifest:
         checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
     return checks
