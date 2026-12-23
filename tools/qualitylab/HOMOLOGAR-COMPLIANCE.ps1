@@ -74,9 +74,11 @@ try {
         $_.client_info.android_client_info.package_name -eq 'com.diegoluan.stackfactory' -and
         $_.client_info.mobilesdk_app_id
     })
-    if (-not $firebase.project_info.project_id -or $firebaseClient.Count -ne 1) {
+    if ($firebase.project_info.project_id -ne 'stackfactory-67027' -or $firebaseClient.Count -ne 1) {
         throw 'Firebase project or Android app ID does not match StackFactory.'
     }
+    $oauthWeb = @($firebaseClient[0].oauth_client | Where-Object { $_.client_type -eq 3 -and $_.client_id })
+    if ($oauthWeb.Count -lt 1) { throw 'Firebase Web OAuth client missing; Google sign-in cannot work.' }
     $head = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $head -notmatch '^[0-9a-f]{40}$') { throw 'Cannot determine Git commit.' }
     $branch = (& git branch --show-current).Trim()
@@ -95,6 +97,7 @@ try {
     Run-Step '01-source-diff' 'git' @('diff','--check','68c91e5...HEAD')
     Run-Step '02-static-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root)
     Run-Step '03-policy-audit-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_compliance_audit.py','-v')
+    Run-Step '03b-signed-artifact-validator-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_verify_release_aab.py','-v')
     $wrapper = Join-Path $root 'gradlew.bat'
     Run-Step '04-debug-unit' $wrapper @(':app:testDebugUnitTest','--rerun-tasks','--console=plain')
     Run-Step '05-release-unit' $wrapper @(':app:testReleaseUnitTest','--rerun-tasks','--console=plain')
@@ -155,13 +158,13 @@ try {
             completed_utc = [DateTime]::UtcNow.ToString('o')
             automated_checks = if ($exitCode -ne 0) { 'FAILED' } elseif ($DeviceTests) { 'LOCAL_AND_SELECTED_DEVICE_PASSED' } else { 'LOCAL_ONLY_PASSED' }
             device_tests_requested = [bool]$DeviceTests
-            release_status = if ($exitCode -ne 0) { 'LOCAL_VALIDATION_FAILED' } else { 'CANDIDATE_REQUIRES_LIVE_ADMOB_ANALYTICS_AND_PLAY_VERIFICATION' }
+            release_status = if ($exitCode -ne 0) { 'LOCAL_VALIDATION_FAILED' } else { 'CANDIDATE_REQUIRES_LIVE_AUTH_ADMOB_ANALYTICS_AND_PLAY_VERIFICATION' }
             failure = $failure
             steps = @($steps.ToArray())
         }
         $summary | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $reportDir 'summary.json') -Encoding UTF8
         Write-Host "Report: $(Join-Path $reportDir 'summary.json')"
-        Write-Host 'No AAB generated or uploaded. Confirm live AdMob/DebugView, signing and Play Console before production.' -ForegroundColor Yellow
+        Write-Host 'No AAB generated or uploaded. Confirm live Firebase Auth, AdMob/DebugView, signing and Play Console before production.' -ForegroundColor Yellow
     }
     $env:ANDROID_SERIAL = $previousSerial
     Pop-Location

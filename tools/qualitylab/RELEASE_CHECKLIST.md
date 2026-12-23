@@ -20,6 +20,8 @@ This is a candidate checklist, not an assertion of completion. Do not set produc
 
 ## Signing and upload
 
+For the step-by-step Windows/Android Studio workflow and signed-file verifier, see [PREPARAR-AAB.md](PREPARAR-AAB.md). Keep the version unchanged unless the real highest Play code requires an increment. An unavailable developer account must not be interpreted as having no used codes.
+
 1. Verify app id `com.diegoluan.stackfactory`, version 1.9.4 / code 14 and the highest code in Play Console (including rejected/draft artifacts). If not sufficient, update the code with a reviewed patch and rerun applicable checks. Keep existing key, do not generate a replacement or share passwords/keystore.
 2. In Android Studio choose Build > Generate Signed Bundle / APK > Android App Bundle > release, use the existing upload key. The console may change labels. Do not upload a Debug or unverified unsigned AAB. Verify `bundletool validate --bundle=<signed.aab>` with trusted local bundletool; use `jarsigner -verify -verbose -certs <signed.aab>` and confirm signer certificate against Play Console upload key. Store signed artifact SHA256, mapping and build evidence together; a different source/build invalidates prior evidence as appropriate. Do not send keystore or passwords.
 3. Use Play Console > Testing > Internal testing, create release, upload candidate, review validation and pre-launch report. Install through test link on dedicated physical device. Run MEDIR-RELEASE.ps1 and functional/commercial checklist. Verify actual signed release; Debug measurements are not equivalent.
