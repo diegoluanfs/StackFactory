@@ -414,8 +414,11 @@ class Gate:
         return dict(status='PASSED_REUSED_LOCAL_REPORT' if reuse else 'PASSED',
                     evidence=str(report.relative_to(self.root)), report_sha256=sha(report.read_bytes()))
 
-    def prepare_device(self, timeout, live):
-        self.progress.notice('  Build local concluido. Abra agora o AVD descartavel, desbloqueie e habilite a internet.', 'attention')
+    def prepare_device(self, timeout, live, apk_smoke=False):
+        message = ('  Teste de instalacao com APKs existentes; abra e desbloqueie o AVD descartavel.'
+                   if apk_smoke else
+                   '  Build local concluido. Abra agora o AVD descartavel, desbloqueie e habilite a internet.')
+        self.progress.notice(message, 'attention')
         report, identity = self.wait_for_device(timeout, online=live)
         self.avd_name = identity
         self.summary['avd_name'] = identity
@@ -438,26 +441,103 @@ class Gate:
         self.wait_for_device(45,expected_avd=self.avd_name,report_key='device_restore_preflight')
         self.set_network(original)
 
-    def verify_installed(self):
+    def debug_artifacts(self):
         source=(self.root/'app/build.gradle.kts').read_text(encoding='utf-8')
         name=re.search(r'(?m)^\s*versionName\s*=\s*"([^"]+)"', source)
         code=re.search(r'(?m)^\s*versionCode\s*=\s*(\d+)', source)
-        installed=self.device('shell','dumpsys','package',PACKAGE)
-        if (not name or not code or
-                not re.search(r'(?m)^\s*versionName='+re.escape(name[1])+r'\s*$',installed) or
-                not re.search(r'(?m)^\s*versionCode='+re.escape(code[1])+r'\b',installed) or
-                not re.search(r'(?mi)(?:pkgFlags|flags)=\[[^\]]*\bDEBUGGABLE\b',installed)):
-            raise RuntimeError('Installed debug package version differs from the candidate')
-        paths=self.device('shell','pm','path',PACKAGE).splitlines()
-        bases=[x.removeprefix('package:') for x in paths if x.startswith('package:') and x.endswith('/base.apk')]
-        local=self.root/'app/build/outputs/apk/debug/app-debug.apk'
-        if len(bases)!=1 or not local.is_file():
-            raise RuntimeError('Cannot identify exact debug APK')
-        observed=self.device('shell','sha256sum',bases[0]).split()[0].lower()
-        expected=sha(local.read_bytes())
-        if observed!=expected:
-            raise RuntimeError('Installed APK bytes do not match candidate')
-        return dict(status='PASSED',versionName=name[1],versionCode=int(code[1]),sha256=expected)
+        if not name or not code:
+            raise RuntimeError('Cannot determine candidate version from build.gradle.kts')
+        expected_name, expected_code = name[1], int(code[1])
+        metadata_path = legacy.safe_path(self.root,'app/build/outputs/apk/debug/output-metadata.json')
+        if not metadata_path.is_file():
+            raise RuntimeError('Debug APK output-metadata.json is missing; build the candidate first')
+        metadata = json.loads(metadata_path.read_text(encoding='utf-8-sig'))
+        elements = metadata.get('elements', [])
+        if (metadata.get('applicationId') != PACKAGE or metadata.get('variantName') != 'debug'
+                or len(elements) != 1 or elements[0].get('type') != 'SINGLE'
+                or elements[0].get('filters') != []
+                or elements[0].get('versionName') != expected_name
+                or elements[0].get('versionCode') != expected_code
+                or elements[0].get('outputFile') != 'app-debug.apk'):
+            raise RuntimeError('Debug APK build metadata differs from the candidate')
+        artifacts = {}
+        for package, relative in (
+                (PACKAGE,'app/build/outputs/apk/debug/app-debug.apk'),
+                (PACKAGE+'.test','app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')):
+            path = legacy.safe_path(self.root,relative)
+            if not path.is_file() or not path.stat().st_size:
+                raise RuntimeError('Missing compiled APK: '+relative)
+            artifacts[package] = (path, sha(path.read_bytes()))
+        return expected_name, expected_code, artifacts
+
+    def assert_artifact_target(self):
+        # UTP/Gradle may uninstall both APKs after connectedDebugAndroidTest.
+        # Confirm the same dedicated, offline AVD before explicit reinstall.
+        self.check_device('device_install_preflight')
+        if self.avd_identity() != self.avd_name:
+            raise RuntimeError('O AVD mudou antes da instalacao; nenhum APK sera instalado.')
+        self.offline()
+
+    def install_and_verify(self):
+        expected = self.debug_artifacts()
+        artifacts = expected[2]
+        self.assert_artifact_target()
+        self.progress.notice('  Reinstalando APKs de debug e instrumentacao apos a limpeza do Gradle.', 'attention')
+        for index, (package, (path, digest)) in enumerate(artifacts.items(),1):
+            self.assert_artifact_target()
+            if sha(path.read_bytes()) != digest:
+                raise RuntimeError('Compiled APK changed before installation: '+package)
+            # No uninstall, data clearing, or downgrade. Grant runtime permissions
+            # only on the disposable offline AVD, consistent with the game lab.
+            output = self.logged([self.adb,'-s',self.serial,'install','-r','-t','-g',str(path)],
+                                 self.folder/f'apk-install-{index}.log',180,
+                                 f'APK {index}/2: {path.name}')
+            if not any(line.strip() == 'Success' for line in output.splitlines()) or 'Failure [' in output:
+                raise RuntimeError('ADB did not confirm APK installation: '+package)
+            self.progress.notice(f'  APK {index}/2 instalado: {path.name}', 'ok')
+        self.assert_artifact_target()
+        result = self.verify_installed(expected)
+        self.progress.notice('  APKs e runner verificados: versao debug e SHA-256 de ambos.', 'ok')
+        return result
+
+    def verify_installed(self, expected=None):
+        expected_name, expected_code, artifacts = expected if expected is not None else self.debug_artifacts()
+        installed = self.device('shell','dumpsys','package',PACKAGE)
+        versions = set(re.findall(r'(?m)^\s*versionName=([^\r\n]+)',installed))
+        codes = set(re.findall(r'(?m)^\s*versionCode=(\d+)\b',installed))
+        if 'Unable to find package' in installed or not (versions or codes):
+            raise RuntimeError('Debug APK is not installed: '+PACKAGE)
+        if {v.strip() for v in versions} != {expected_name}:
+            raise RuntimeError(f'Installed debug versionName differs; expected {expected_name}')
+        if codes != {str(expected_code)}:
+            raise RuntimeError(f'Installed debug versionCode differs; expected {expected_code}')
+        if not re.search(r'(?mi)^\s*(?:pkgFlags|flags)\s*=\s*\[[^\]]*\bDEBUGGABLE\b',installed):
+            raise RuntimeError('Installed application is not confirmed DEBUGGABLE')
+        verified = {}
+        for package, (local, digest) in artifacts.items():
+            lines = [line.strip() for line in self.device('shell','pm','path',package).splitlines()
+                     if line.strip()]
+            # Both artifacts are single APKs. Do not accept split or ambiguous installs.
+            if not lines:
+                raise RuntimeError('APK is not installed: '+package)
+            base = re.fullmatch(r'package:(/data/app/[A-Za-z0-9_@=./+~-]+/base\.apk)', lines[0])
+            if len(lines) != 1 or not base or '..' in base[1].split('/'):
+                raise RuntimeError('Cannot identify exact installed base APK: '+package)
+            tokens = self.device('shell','sha256sum',base[1]).split()
+            if not tokens or not re.fullmatch(r'[a-fA-F0-9]{64}',tokens[0]):
+                raise RuntimeError('Cannot obtain installed APK SHA-256: '+package)
+            if tokens[0].lower() != digest:
+                raise RuntimeError('Installed APK bytes do not match candidate: '+package)
+            if sha(local.read_bytes()) != digest:
+                raise RuntimeError('Compiled APK changed during verification: '+package)
+            verified[package] = digest
+        runner = f'instrumentation:{RUNNER} (target={PACKAGE})'
+        registered = self.device('shell','pm','list','instrumentation')
+        if [line.strip() for line in registered.splitlines() if line.strip() == runner] != [runner]:
+            raise RuntimeError('Expected AndroidJUnitRunner not registered for StackFactory')
+        return dict(status='PASSED',versionName=expected_name,versionCode=expected_code,
+                    sha256=verified[PACKAGE],test_sha256=verified[PACKAGE+'.test'],
+                    instrumentation=RUNNER)
 
     def auth(self):
         self.offline()
@@ -538,23 +618,36 @@ class Gate:
                     self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
-    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None):
+    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None, apk_smoke=False):
+        if apk_smoke and (live or extended or reuse_local is not None or highest is not None):
+            raise ValueError('APK smoke checks existing artifacts only; no release validation options allowed')
         self.progress = Progress(live, extended)
-        self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
-        self.progress.notice('Jogabilidade programada: ' + duration(sum(self.progress.goals)) +
-                             ' (mais build, testes e eventuais interacoes manuais).')
+        if apk_smoke:
+            self.summary['mode'] = 'APK_SMOKE_EXISTING_ARTIFACTS_ONLY'
+            self.progress.phases = tuple(x for x in self.progress.phases
+                                         if x[0] in ('preflight','emulator_ready','installed_debug_artifact'))
+            self.progress.goals = ()
+            self.progress.notice('STACKFACTORY | APK SMOKE | sem build, sem jogabilidade, sem anuncios')
+        else:
+            self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
+            self.progress.notice('Jogabilidade programada: ' + duration(sum(self.progress.goals)) +
+                                 ' (mais build, testes e eventuais interacoes manuais).')
         self.progress.begin('preflight')
         try:
             self.check_source()
-            account_lab.firebase_command(self.root)
+            if apk_smoke:
+                self.debug_artifacts()
+            else:
+                account_lab.firebase_command(self.root)
         except BaseException:
             self.progress.finish(False)
             raise
         self.progress.finish(True)
-        self.step('automation_self_tests',lambda: self.self_tests())
-        self.step('store_material_technical',lambda: store_audit(self.root))
-        local = self.step('android_local',lambda: self.local_compliance(highest,reuse_local))
-        self.step('emulator_ready',lambda: self.prepare_device(wait_seconds,live))
+        if not apk_smoke:
+            self.step('automation_self_tests',lambda: self.self_tests())
+            self.step('store_material_technical',lambda: store_audit(self.root))
+            local = self.step('android_local',lambda: self.local_compliance(highest,reuse_local))
+        self.step('emulator_ready',lambda: self.prepare_device(wait_seconds,live,apk_smoke))
         self.check_device()
         if self.avd_identity() != self.avd_name:
             raise RuntimeError('O AVD mudou antes dos testes; nenhuma mudanca de rede sera feita.')
@@ -566,11 +659,13 @@ class Gate:
         primary = None
         try:
             self.set_network(('1','0'))
-            self.step('android_release_and_device',lambda: self.compliance(highest,local))
-            self.step('installed_debug_artifact',self.verify_installed)
-            self.step('firebase_auth_emulator',self.auth)
-            self.step('gameplay_regression',lambda: self.regression(extended))
-            self.step('store_debug_capture',self.capture)
+            if not apk_smoke:
+                self.step('android_release_and_device',lambda: self.compliance(highest,local))
+            self.step('installed_debug_artifact',self.install_and_verify)
+            if not apk_smoke:
+                self.step('firebase_auth_emulator',self.auth)
+                self.step('gameplay_regression',lambda: self.regression(extended))
+                self.step('store_debug_capture',self.capture)
         except BaseException as exc:
             primary = exc
             raise
@@ -587,6 +682,12 @@ class Gate:
                 # Python finally must not replace the actual failing step with cleanup error.
             finally:
                 self.save()
+        if apk_smoke:
+            self.summary['automation_status'] = 'APK_SMOKE_ONLY_PASSED'
+            self.summary['elapsed_seconds'] = round(time.monotonic()-self.progress.start_time,2)
+            self.save()
+            self.progress.notice('APK SMOKE APROVADO | artefatos existentes; nao certifica release.', 'ok')
+            return
         if live:
             self.step('online_demo_and_analytics',self.online)
         else:
@@ -615,18 +716,23 @@ def main():
     p.add_argument('--extended',action='store_true',help='Also run 600s and 1800s gameplay regression (about 40 extra minutes)')
     p.add_argument('--wait-for-emulator',type=int,default=300,choices=range(30,901),metavar='SECONDS',
                    help='Wait 30-900 seconds for the named disposable AVD after local build (default: 300)')
+    p.add_argument('--apk-smoke',action='store_true',
+                   help='Only reinstall/verify existing debug and test APKs on an isolated AVD; no build or release approval')
     p.add_argument('--reuse-local-report',type=Path,
                    help='Reuse a successful same-commit LOCAL_ONLY_PASSED report with all verified build hashes')
     args=p.parse_args()
+    if args.apk_smoke and (args.live or args.extended or args.reuse_local_report is not None
+                           or args.highest_used_version_code is not None):
+        p.error('--apk-smoke cannot be combined with release validation options')
     if os.name != 'nt':
         p.error('This device runner targets Windows PowerShell + Android SDK')
     root=Path(__file__).resolve().parents[2]
-    folder=root/'.qualitylab'/('release-gate-'+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+    folder=root/'.qualitylab'/(('apk-smoke-' if args.apk_smoke else 'release-gate-')+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
     folder.mkdir(parents=True)
     gate=None
     try:
         gate=Gate(root,args.serial,folder)
-        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report)
+        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report,args.apk_smoke)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if gate:

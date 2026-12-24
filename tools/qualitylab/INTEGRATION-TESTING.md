@@ -90,7 +90,9 @@ Etapas:
   integridade PNG, dimensões, formato e comprimentos.
 - Homologação local Debug/Release, lint, auditoria de manifesto mesclado e dependências (sem AVD).
 - Conexão do AVD descartável, regressões instrumentadas selecionadas offline e
-  autenticação do APK instalado pelo SHA-256.
+  reinstalação explícita dos APKs de debug e instrumentação após a limpeza
+  do Gradle, conferência do pacote, versão, variante, runner e SHA-256 de ambos.
+  Não há desinstalação, limpeza de dados ou downgrade nesta reinstalação.
 - Laboratório Firebase Auth isolado `demo-stackfactory-account`, cinco cenários
   incluindo cadastro e retorno por e-mail, duplicidade, OAuth *simulado*,
   conversão e colisão. Nenhuma conta cloud criada por esta etapa.
@@ -150,6 +152,20 @@ Se a conexão cair durante testes, a falha original é preservada e a
 restauração da rede é tentada por até 45s de espera pelo mesmo AVD,
 sem reiniciar ou desconectar aparelhos automaticamente. Se não restaurar,
 confirme modo avião/Wi-Fi manualmente; a fase online não será iniciada.
+
+#### Teste rápido da instalação dos APKs existentes
+
+Se o Gradle removeu os APKs depois de `connectedDebugAndroidTest`, é possível
+validar somente a reinstalação e a integridade, sem recompilar ou abrir o app:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --apk-smoke
+```
+
+Use somente o AVD descartável. O comando desliga temporariamente a rede, instala
+os APKs debug existentes, confere versão, hashes e runner e restaura a rede.
+O resultado `APK_SMOKE_ONLY_PASSED` não equivale à aprovação da release e não
+substitui os testes do commit atual. Não combine com `--live` ou `--extended`.
 
 #### Reaproveitar a homologação local após uma falha do AVD
 

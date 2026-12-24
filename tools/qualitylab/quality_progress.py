@@ -14,7 +14,7 @@ PHASES = (
     ('android_local', 'Build, lint e compliance local'),
     ('emulator_ready', 'Conexao e preparacao do AVD'),
     ('android_release_and_device', 'Testes Android instrumentados'),
-    ('installed_debug_artifact', 'Integridade do APK instalado'),
+    ('installed_debug_artifact', 'Instalacao e integridade dos dois APKs'),
     ('firebase_auth_emulator', 'Firebase Auth Emulator'),
     ('gameplay_regression', 'Regressao de jogabilidade'),
     ('store_debug_capture', 'Capturas de revisao'),

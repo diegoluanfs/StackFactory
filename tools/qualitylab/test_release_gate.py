@@ -131,6 +131,26 @@ class ReleaseGateTests(unittest.TestCase):
             gate.run(None,True)
         gate.set_network.assert_not_called()
 
+    def test_apk_smoke_runs_no_compliance_auth_ads_or_gameplay(self):
+        gate=self.mocked_gate()
+        gate.debug_artifacts=Mock()
+        gate.step=Mock(return_value={})
+        with patch.object(a,'firebase_command') as firebase:
+            gate.run(None,False,apk_smoke=True)
+        firebase.assert_not_called()
+        self.assertEqual([call.args[0] for call in gate.step.call_args_list],
+                         ['emulator_ready','installed_debug_artifact'])
+        gate.restore_network.assert_called_once_with(('0','1'))
+        self.assertEqual(gate.summary['automation_status'],'APK_SMOKE_ONLY_PASSED')
+        self.assertEqual(gate.summary['mode'],'APK_SMOKE_EXISTING_ARTIFACTS_ONLY')
+
+    def test_apk_smoke_refuses_live_or_extended(self):
+        gate=self.mocked_gate()
+        for options in (dict(live=True),dict(live=False,extended=True)):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError,'checks existing artifacts only'):
+                gate.run(None,apk_smoke=True,**options)
+        gate.set_network.assert_not_called()
+
     def test_physical_device_refused_before_adb(self):
         gate=g.Gate.__new__(g.Gate);gate.serial='physical';gate.cmd=Mock()
         with self.assertRaises(RuntimeError):gate.check()
@@ -222,6 +242,129 @@ class AvdIdentityTests(unittest.TestCase):
                 b'Pixel_9\r\r\nOK\r\r\n', b'Other_AVD\r\n']):
             with self.assertRaisesRegex(RuntimeError,'Identidade do AVD diverge'):
                 self.gate().avd_identity()
+
+
+class InstalledArtifactTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.gate = g.Gate.__new__(g.Gate)
+        self.gate.root, self.gate.folder = root, root
+        self.gate.serial, self.gate.adb = 'emulator-5554', 'adb'
+        self.gate.avd_name = 'Pixel_9'
+        self.gate.avd_identity = Mock(return_value='Pixel_9')
+        self.gate.check_device = Mock()
+        self.gate.offline = Mock()
+        self.gate.progress = Mock()
+        self.app = root/'app/build/outputs/apk/debug/app-debug.apk'
+        self.test = root/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
+        for path in (self.app,self.test):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(path.name.encode())
+        (root/'app/build.gradle.kts').write_text(
+            'versionCode = 15\nversionName = "1.9.5"\n',encoding='utf-8')
+        self.metadata = self.app.with_name('output-metadata.json')
+        self.meta = dict(applicationId=g.PACKAGE, variantName='debug',elements=[
+            dict(type='SINGLE',filters=[],versionCode=15,versionName='1.9.5',outputFile=self.app.name)])
+        self.write_meta()
+        self.installed = {}
+        self.version_dump = 'Packages:\r\r\n  versionName=1.9.5\r\r\n  versionCode=15 minSdk=24 targetSdk=37\r\r\n  pkgFlags=[ DEBUGGABLE HAS_CODE ]'
+        self.runner_registered = True
+        self.gate.device = Mock(side_effect=self.device)
+        self.gate.logged = Mock(side_effect=self.install)
+
+    def write_meta(self):
+        self.metadata.write_text(json.dumps(self.meta),encoding='utf-8')
+
+    def install(self,args,*_):
+        self.assertEqual(args[:7],['adb','-s','emulator-5554','install','-r','-t','-g'])
+        path = Path(args[7])
+        package = g.PACKAGE if path == self.app else g.PACKAGE+'.test'
+        self.installed[package] = g.sha(path.read_bytes())
+        return 'Performing Streamed Install\r\r\nSuccess\r\r\n'
+
+    def device(self,*args):
+        if args[:3] == ('shell','dumpsys','package'):
+            return self.version_dump if g.PACKAGE in self.installed else 'Unable to find package: '+g.PACKAGE
+        if args[:3] == ('shell','pm','path'):
+            return 'package:/data/app/~~nonce==/'+args[3]+'-abc_123==/base.apk' if args[3] in self.installed else ''
+        if args[:2] == ('shell','sha256sum'):
+            package = args[2].split('/')[-2].split('-')[0]
+            return self.installed[package]+'  '+args[2]
+        if args == ('shell','pm','list','instrumentation'):
+            return 'instrumentation:'+g.RUNNER+' (target='+g.PACKAGE+')' if self.runner_registered else ''
+        raise AssertionError(args)
+
+    def test_gradle_cleanup_then_install_and_verify_both(self):
+        self.assertEqual(self.installed,{})
+        report = self.gate.install_and_verify()
+        self.assertEqual(report['status'],'PASSED')
+        self.assertEqual(report['sha256'],g.sha(self.app.read_bytes()))
+        self.assertEqual(report['test_sha256'],g.sha(self.test.read_bytes()))
+        self.assertEqual(report['instrumentation'],g.RUNNER)
+        self.assertEqual(self.gate.logged.call_count,2)
+        self.assertEqual(self.gate.offline.call_count,4)
+
+    def test_missing_test_apk_fails_before_any_install(self):
+        self.test.unlink()
+        with self.assertRaisesRegex(RuntimeError,'Missing compiled APK'):
+            self.gate.install_and_verify()
+        self.gate.logged.assert_not_called()
+
+    def test_metadata_mismatch_fails_before_install(self):
+        self.meta['elements'][0]['versionCode'] = 14
+        self.write_meta()
+        with self.assertRaisesRegex(RuntimeError,'metadata differs'):
+            self.gate.install_and_verify()
+        self.gate.logged.assert_not_called()
+
+    def test_other_avd_is_refused_before_install(self):
+        self.gate.avd_identity.return_value='Other_AVD'
+        with self.assertRaisesRegex(RuntimeError,'AVD mudou'):
+            self.gate.install_and_verify()
+        self.gate.logged.assert_not_called()
+
+    def test_online_avd_is_refused_before_install(self):
+        self.gate.offline.side_effect=RuntimeError('Dedicated emulator is not offline')
+        with self.assertRaisesRegex(RuntimeError,'not offline'):
+            self.gate.install_and_verify()
+        self.gate.logged.assert_not_called()
+
+    def test_install_success_marker_required(self):
+        self.gate.logged.side_effect=None
+        self.gate.logged.return_value='Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]'
+        with self.assertRaisesRegex(RuntimeError,'did not confirm APK installation'):
+            self.gate.install_and_verify()
+        self.assertEqual(self.gate.logged.call_count,1)
+        self.gate.device.assert_not_called()
+
+    def test_missing_app_has_specific_diagnostic(self):
+        with self.assertRaisesRegex(RuntimeError,'Debug APK is not installed'):
+            self.gate.verify_installed()
+
+    def test_both_hashes_must_match(self):
+        expected=self.gate.debug_artifacts()
+        for package,(path,digest) in expected[2].items():
+            self.installed[package]=digest
+        self.installed[g.PACKAGE+'.test']='f'*64
+        with self.assertRaisesRegex(RuntimeError,'bytes do not match candidate: '+g.PACKAGE+'.test'):
+            self.gate.verify_installed(expected)
+
+    def test_runner_must_target_stackfactory(self):
+        self.runner_registered=False
+        with self.assertRaisesRegex(RuntimeError,'AndroidJUnitRunner not registered'):
+            self.gate.install_and_verify()
+
+    def test_version_name_code_and_debug_flag_separately(self):
+        dump=self.version_dump
+        for changed,error in ((dump.replace('1.9.5','1.9.4'),'versionName differs'),
+                (dump.replace('versionCode=15','versionCode=14'),'versionCode differs'),
+                (dump.replace('DEBUGGABLE','RELEASE'),'not confirmed DEBUGGABLE')):
+            with self.subTest(error=error):
+                self.version_dump=changed
+                with self.assertRaisesRegex(RuntimeError,error):
+                    self.gate.install_and_verify()
 
 
 class LocalEvidenceTests(unittest.TestCase):
