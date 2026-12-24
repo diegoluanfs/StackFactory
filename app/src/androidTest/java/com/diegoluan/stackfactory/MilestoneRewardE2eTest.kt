@@ -155,7 +155,7 @@ class MilestoneRewardE2eTest {
     private fun waitForUi(description: String, timeoutMs: Long = 30_000, predicate: () -> Boolean) {
         try {
             compose.waitUntil(timeoutMillis = timeoutMs) { predicate() }
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
             val last = runCatching { frame() }.getOrNull()
             val foreground = runCatching {
                 shell("dumpsys activity activities").lineSequence()
@@ -369,14 +369,22 @@ class MilestoneRewardE2eTest {
                         status("AD_STATE $state")
                         last = state
                     }
-                    state.adsReady && state.rewarded?.ready == true
+                    check(state.startupFailure == null) {
+                        "Ad SDK startup failed at ${state.startupStage}: ${state.startupFailure}"
+                    }
+                    if ((state.rewarded?.requests ?: 0) > 0 || state.adsReady) {
+                        check(state.sdkInitialized && state.publisherIdDisabled) {
+                            "Ads requested before SDK initialization and privacy configuration"
+                        }
+                    }
+                    state.sdkInitialized && state.publisherIdDisabled && state.adsReady && state.rewarded?.ready == true
                 }
             }
         } catch (failure: Throwable) {
             logAdDiagnostics(activity, "load")
             throw failure
         }
-        status("AD_REWARDED_LOADED")
+        status("AD_REWARDED_LOADED sdkInitialized=true publisherIdDisabled=true")
     }
 
     private fun rewardedRevive(

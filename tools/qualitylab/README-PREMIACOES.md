@@ -92,8 +92,13 @@ o mesmo saldo/extrato. A partida curta deve terminar abaixo de 40 pontos.
 Se o criativo de teste indicar que o prêmio foi concluído e não fechar
 automaticamente, feche-o manualmente sem clicar no conteúdo do anúncio.
 
-A saída `AD_STATE` distingue inicialização do SDK, solicitação, tentativa
-de carga e código da última falha. `AD_DIAGNOSTIC` e `AD_LOG` são enviados
+A saída `AD_STATE` distingue inicialização do SDK, confirmação da
+configuração de privacidade do publisher, solicitação, tentativa de carga
+e código da última falha. Erros de inicialização exibem a etapa e o tipo
+da falha sem aguardar o timeout completo. A ordem requerida pelo Google é:
+configuração/consentimento, inicialização do SDK, desativação persistida do
+ID próprio do publisher e só então solicitações de anúncio. Ver
+https://developers.google.com/admob/android/reference/com/google/android/gms/ads/MobileAds?hl=pt-br . `AD_DIAGNOSTIC` e `AD_LOG` são enviados
 em falhas. A aprovação usa o estado/contadores somente-leitura do gerenciador
 real, não apenas a presença de uma linha no Logcat. Não há alteração nas
 políticas de consentimento, IDs ativos, regras do jogo ou créditos.

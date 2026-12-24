@@ -76,7 +76,7 @@ try {
         $required += @('CHECK replay=false score=0 tier=NONE balanceUnits=0 ledgerEntries=0',
             'SF_MILESTONE SMOKE_PASS score=0 balanceUnits=0 ledgerEntries=0')
     } elseif ($AdsOnly) {
-        $required += @('AD_ONLY_START', 'AD_REWARDED_LOADED', 'AD_GAME_OVER',
+        $required += @('AD_ONLY_START', 'AD_REWARDED_LOADED sdkInitialized=true publisherIdDisabled=true', 'AD_GAME_OVER',
             'TEST_AD_SHOWN', 'TEST_AD_EARNED', 'REVIVE_OK', 'demoImpressions=1 earnedCallbacks=1 walletUnchanged=true', 'ADS_ONLY_PASS')
     } else {
         $required += @(
@@ -93,7 +93,7 @@ try {
             'SF_MILESTONE PASS'
         )
         if ($AdMobTest) {
-            $required += @('AD_REWARDED_LOADED', 'TEST_AD_SHOWN', 'TEST_AD_EARNED',
+            $required += @('AD_REWARDED_LOADED sdkInitialized=true publisherIdDisabled=true', 'TEST_AD_SHOWN', 'TEST_AD_EARNED',
                 'REVIVE_OK', 'demoImpressions=1 earnedCallbacks=1 walletUnchanged=true')
         }
     }

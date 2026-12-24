@@ -124,6 +124,22 @@ def audit(root, merged_release_manifest=None):
         path = base / relative
         content = path.read_text(encoding="utf-8") if path.is_file() else ""
         checks.append((relative, all(token in content for token in tokens)))
+    # Regression guard: Google requires SDK initialization before disabling the
+    # publisher first-party ID, and that choice must succeed before ad requests.
+    activity = (base / "stackfactory/MainActivity.kt").read_text(encoding="utf-8")
+    startup = activity.partition("private fun updateAdsAvailability()")[2]
+    startup = startup.partition("\n@Composable")[0]
+    ordered_tokens = (
+        "MobileAds.setRequestConfiguration(", "MobileAds.initialize(applicationContext)",
+        "adsInitialized = true", "if (!MobileAds.putPublisherFirstPartyIdEnabled(false))",
+        "publisherIdDisabled = true", "adManager.loadInterstitial()", "rewardedAdManager.load()",
+    )
+    positions = [startup.find(token) for token in ordered_tokens]
+    checks.append(("AdMob initializes SDK before publisher privacy and ad requests",
+                   all(position >= 0 for position in positions) and
+                   all(left < right for left, right in zip(positions, positions[1:]))))
+    checks.append(("AdMob fails closed when publisher privacy cannot be persisted",
+                   bool(re.search(r'if \(!MobileAds\.putPublisherFirstPartyIdEnabled\(false\)\)\s*\{\s*failAdStartup\("publisher_privacy", "choice_not_persisted"\)\s*return\s*\}', startup))))
     auth_screen = (base / "stackfactory/auth/StackAuthScreen.kt").read_text(encoding="utf-8")
     auth_controller = (base / "stackfactory/auth/StackAuthController.kt").read_text(encoding="utf-8")
     forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")
@@ -153,3 +169,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

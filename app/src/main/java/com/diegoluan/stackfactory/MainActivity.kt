@@ -135,7 +135,9 @@ private inline fun optionalOperation(name: String, block: () -> Unit) {
 /** Main-thread, demo-only diagnostics. No SDK state is set by the lab. */
 internal data class DemoAdStartupSnapshot(
     val startupReady: Boolean, val initializingSdk: Boolean, val sdkInitialized: Boolean,
-    val adsReady: Boolean, val rewarded: DemoRewardedSnapshot?
+    val publisherIdDisabled: Boolean, val adsReady: Boolean,
+    val consentRequested: Boolean, val uiActive: Boolean,
+    val startupStage: String, val startupFailure: String?, val rewarded: DemoRewardedSnapshot?
 )
 
 open class MainActivity : ComponentActivity() {
@@ -167,11 +169,16 @@ open class MainActivity : ComponentActivity() {
     private var privacyRequired by mutableStateOf(false)
     private var initializingAds = false
     private var adsInitialized = false
+    private var publisherIdDisabled = false
+    // Main-thread diagnostic state. Only the isolated demo lab can read it.
+    private var adStartupStage = "not_started"
+    private var adStartupFailure: String? = null
 
     internal fun demoAdSnapshot(): DemoAdStartupSnapshot {
         check(isIsolatedGameplayLab() && AdReleasePolicy.isDemo(this)) { "Demo lab only" }
         return DemoAdStartupSnapshot(
-            optionalStartupReady, initializingAds, adsInitialized, adsReady,
+            optionalStartupReady, initializingAds, adsInitialized, publisherIdDisabled, adsReady,
+            consentRequested, isUiActive(), adStartupStage, adStartupFailure,
             if (::rewardedAdManager.isInitialized) rewardedAdManager.demoSnapshot() else null
         )
     }
@@ -480,6 +487,16 @@ open class MainActivity : ComponentActivity() {
         optionalOperation("clear rewarded") { if (::rewardedAdManager.isInitialized) rewardedAdManager.clear() }
     }
 
+    private fun failAdStartup(stage: String, reason: String) {
+        initializingAds = false
+        adStartupStage = stage
+        adStartupFailure = reason
+        // Remain disabled; retry only on a later normal lifecycle/consent opportunity.
+        consentRequested = false
+        Log.w(LOG_TAG, "Ad startup failed at $stage: $reason")
+        disableAds()
+    }
+
     private fun updateAdsAvailability() {
         if (!AdReleasePolicy.approved(this)) { disableAds(); return }
         val demo = AdReleasePolicy.isDemo(this)
@@ -493,12 +510,14 @@ open class MainActivity : ComponentActivity() {
             if (!adsInitialized) {
                 if (initializingAds) return
                 initializingAds = true
+                adStartupFailure = null
+                adStartupStage = "request_configuration"
                 // Same conservative non-personalized configuration for every ad format.
                 MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder()
                     .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
                     .setPublisherPrivacyPersonalizationState(RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED)
                     .build())
-                MobileAds.putPublisherFirstPartyIdEnabled(false)
+                adStartupStage = "initializing_sdk"
                 Thread {
                     try {
                         MobileAds.initialize(applicationContext) {
@@ -506,6 +525,7 @@ open class MainActivity : ComponentActivity() {
                                 initializingAds = false
                                 if (!isFinishing && !isDestroyed) {
                                     adsInitialized = true
+                                    adStartupStage = "sdk_initialized"
                                     updateAdsAvailability()
                                 }
                             }
@@ -513,21 +533,36 @@ open class MainActivity : ComponentActivity() {
                     } catch (error: Exception) {
                         Log.w(LOG_TAG, "Mobile Ads initialization failed", error)
                         runOnUiThread {
-                            initializingAds = false
-                            if (!isDestroyed) disableAds()
+                            if (!isDestroyed && !isFinishing) {
+                                failAdStartup("initializing_sdk", error.javaClass.simpleName)
+                            } else {
+                                initializingAds = false
+                            }
                         }
                     }
                 }.start()
                 return
             }
             if (adsReady) return
+            adStartupFailure = null
+            // Google requires MobileAds.initialize() before this API. Fail closed
+            // if the privacy choice cannot be persisted; never load ads first.
+            if (!publisherIdDisabled) {
+                adStartupStage = "publisher_privacy"
+                if (!MobileAds.putPublisherFirstPartyIdEnabled(false)) {
+                    failAdStartup("publisher_privacy", "choice_not_persisted")
+                    return
+                }
+                publisherIdDisabled = true
+            }
+            adStartupStage = "loading_ads"
             adManager.loadInterstitial()
             rewardedAdManager.load()
             adsReady = true
+            adStartupStage = "ads_ready"
         } catch (error: Exception) {
-            initializingAds = false
             Log.w(LOG_TAG, "Ads unavailable", error)
-            disableAds()
+            failAdStartup(adStartupStage, error.javaClass.simpleName)
         }
     }
 }
