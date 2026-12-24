@@ -23,6 +23,7 @@ import com.diegoluan.stackfactory.checkin.MedalTier
 import com.diegoluan.stackfactory.game.GameUiTags
 import com.diegoluan.stackfactory.game.MilestoneFrame
 import com.diegoluan.stackfactory.game.MilestoneLabObservation
+import com.diegoluan.stackfactory.game.MilestoneTapPolicy
 import com.diegoluan.stackfactory.lumis.LumisRepository
 import com.diegoluan.stackfactory.lumis.LumisSnapshot
 import com.diegoluan.stackfactory.telemetry.StackTelemetry
@@ -37,7 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import kotlin.math.abs
 
 /**
  * Opt-in, fresh disposable AVD only. Plays through actual board semantics and
@@ -210,28 +210,83 @@ class MilestoneRewardE2eTest {
      * the Board's real Compose accessibility click on the main thread.
      * The renderer and placeBlock recheck readiness themselves.
      */
-    private fun tapWhen(before: MilestoneFrame, condition: (MilestoneFrame) -> Boolean) {
+    private fun tapWhen(
+        before: MilestoneFrame, purpose: String, timeoutMs: Long = 12_000,
+        condition: (MilestoneFrame, Long) -> Boolean
+    ) {
         val action = checkNotNull(compose.onNodeWithTag(GameUiTags.BOARD)
             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-        val deadline = now() + 12_000
+        val started = now()
+        val deadline = started + timeoutMs
         var acted = false
+        var samples = 0
+        var distinctPositions = 0
+        var rejectedClicks = 0
+        var closest = Float.POSITIVE_INFINITY
+        var minLeft = Float.POSITIVE_INFINITY
+        var maxLeft = Float.NEGATIVE_INFINITY
+        var previousLeft: Float? = null
+        var latestDedicated = before.dedicated
+        var selected: MilestoneFrame? = null
+        var selectedAt = 0L
         while (!acted && now() < deadline) {
             acted = main {
                 val f = MilestoneLabObservation.read()
-                if (f != null && f.active && f.epoch == before.epoch && condition(f)) {
-                    check(action()) { "Board click rejected" }
-                    true
-                } else false
+                if (f != null) latestDedicated = f.dedicated
+                if (f != null && f.active && f.epoch == before.epoch) {
+                    samples++
+                    if (previousLeft != f.left) {
+                        distinctPositions++
+                        previousLeft = f.left
+                    }
+                    minLeft = minOf(minLeft, f.left)
+                    maxLeft = maxOf(maxLeft, f.left)
+                    closest = minOf(closest, MilestoneTapPolicy.distance(f))
+                    val elapsed = now() - started
+                    if (condition(f, elapsed)) {
+                        check(action()) { "Board click rejected" }
+                        // A semantic click can be acknowledged even when the
+                        // renderer rejects a stale surface/scene. The epoch
+                        // must advance synchronously inside this placement
+                        // action before we count the tap. A renderer fallback
+                        // outside this action is diagnosed separately.
+                        val after = checkNotNull(MilestoneLabObservation.read())
+                        if (after.epoch != before.epoch) {
+                            selected = f
+                            selectedAt = elapsed
+                            true
+                        } else {
+                            rejectedClicks++
+                            false
+                        }
+                    } else false
+                } else {
+                    check(f == null || f.epoch == before.epoch) {
+                        "Board epoch changed outside the placement action (possible renderer fallback): previous=$before current=$f"
+                    }
+                    false
+                }
             }
             if (!acted) {
                 // The dedicated renderer submits real-time frames itself. A Compose
                 // fallback instead needs the normal instrumented Compose frame clock.
-                if (!before.dedicated) compose.mainClock.advanceTimeByFrame()
+                if (!latestDedicated) compose.mainClock.advanceTimeByFrame()
                 SystemClock.sleep(4)
             }
         }
-        check(acted) { "Could not align submitted block; previous=$before current=" + frame() }
+        if (!acted) {
+            status("TAP_TIMEOUT purpose=$purpose score=${before.score} samples=$samples distinctPositions=$distinctPositions " +
+                "closestPx=$closest minLeft=$minLeft maxLeft=$maxLeft rejectedClicks=$rejectedClicks elapsedMs=${now() - started}")
+            error("Could not select submitted block; purpose=$purpose previous=$before current=" + frame())
+        }
         taps++
+        val observed = checkNotNull(selected)
+        if (purpose == "align" && !MilestoneTapPolicy.accepts(observed, 0L)) {
+            status("ALIGNMENT_RELAXED score=${before.score} elapsedMs=$selectedAt " +
+                "distancePx=${MilestoneTapPolicy.distance(observed)} tolerancePx=${MilestoneTapPolicy.tolerance(observed, selectedAt)} " +
+                "overlapPx=${observed.overlap} widthPx=${observed.width} samples=$samples distinctPositions=$distinctPositions")
+        }
+        if (rejectedClicks > 0) status("TAP_RETRIED purpose=$purpose score=${before.score} rejectedClicks=$rejectedClicks")
         waitForUi("real collision processed", 8_000) { frame()?.epoch?.let { it != before.epoch } == true }
     }
 
@@ -247,9 +302,9 @@ class MilestoneRewardE2eTest {
             if (f.skill) {
                 selectSkill(true)
             } else if (f.active) {
-                // Real placement timing, no altered clock or position. The
-                // tolerance is half a logical step plus subpixel rounding.
-                tapWhen(f) { abs(it.left - it.targetLeft.coerceIn(0f, (it.boardWidth - it.width).coerceAtLeast(0f))) <= it.step * 0.60f + 0.75f }
+                // Prefer precise real placements. If render submissions skip
+                // the ideal position, progressively accept nearby actual frames.
+                tapWhen(f, "align", MilestoneTapPolicy.ALIGN_TIMEOUT_MS, MilestoneTapPolicy::accepts)
             } else {
                 waitForUi("game active or skill") { frame()?.let { it.active || it.skill || it.finished } == true }
             }
@@ -335,7 +390,7 @@ class MilestoneRewardE2eTest {
             }
             // Seek non-overlap; if the tower is too wide, place off-centre
             // at a board edge to narrow it before trying another miss.
-            tapWhen(f) {
+            tapWhen(f, "intentional_miss") { it, _ ->
                 val atEdge = it.left <= it.step * 1.5f ||
                     it.boardWidth - it.right <= it.step * 1.5f
                 it.overlap <= -it.step * 2f ||

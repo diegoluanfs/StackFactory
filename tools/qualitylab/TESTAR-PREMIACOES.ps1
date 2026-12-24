@@ -46,6 +46,8 @@ if ($AdMobTest) {
 
 Push-Location $root
 try {
+    Write-Host 'Regressao da estrategia de toques (frames omitidos, precisao e limites).'
+    Invoke-Checked (Join-Path $root 'gradlew.bat') @(':app:testDebugUnitTest', '--tests', 'com.diegoluan.stackfactory.game.MilestoneTapPolicyTest')
     Invoke-Checked (Join-Path $root 'gradlew.bat') @(':app:assembleDebug', ':app:assembleDebugAndroidTest')
     $apk = Join-Path $root 'app\build\outputs\apk\debug\app-debug.apk'
     $testApk = Join-Path $root 'app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk'

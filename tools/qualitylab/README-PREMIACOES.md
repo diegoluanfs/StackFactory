@@ -49,6 +49,28 @@ submetendo frames em tempo real. Esperas de eventos externos do SDK usam
 tempo real. Uma falha de sincronização registra a etapa, a última observação
 e a Activity em primeiro plano, quando disponível.
 
+### Estabilidade dos toques
+
+O jogador instrumentado tenta primeiro uma janela de 0,60 passo lógico +
+0,75 px; se o renderer omitir essas posições, amplia a janela em etapas
+após 2, 4,5, 7,5 e 12 segundos, com limite de 10% da largura do menor bloco
+e exigência de sobreposição observada de pelo menos 90%. O limite de espera é
+24 segundos por encaixe. O relógio do jogo, os frames submetidos, a física
+de colisão, a escolha de cartas e as condições de premiação são mantidos.
+O clique ainda passa pela semântica normal; se uma geração de superfície
+obsoleta rejeitar o toque, o laboratório espera outro frame no mesmo
+epoch. Somente uma mudança de epoch durante a ação contabiliza um toque;
+uma mudança externa (por exemplo, fallback de renderer) é diagnosticada
+separadamente.
+`ALIGNMENT_RELAXED` registra quando uma margem maior foi necessária;
+`TAP_TIMEOUT` registra amostras, posições distintas, distância mínima
+do alvo e intervalo de movimento. A margem é apenas uma estratégia do
+jogador de teste, não uma flexibilização das regras de homologação.
+
+O PowerShell executa primeiro os testes de regressão da estratégia
+(`MilestoneTapPolicyTest`, debug-only) e exige a aprovação deles antes
+de instalar os APKs ou iniciar a partida.
+
 ## Integração AdMob
 
 A versão 1.9.5 tem uma política explícita que impede IDs de produção em
