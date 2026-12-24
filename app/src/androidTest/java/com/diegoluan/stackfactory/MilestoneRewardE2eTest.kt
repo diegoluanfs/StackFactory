@@ -137,7 +137,8 @@ class MilestoneRewardE2eTest {
         status("START local wallet; normal renderer; productionIdsConfigured=true demoAds=$onlineAds")
     }
 
-    private fun waitFor(description: String, timeoutMs: Long = 30_000, predicate: () -> Boolean) {
+    // External SDK/logcat events use elapsed real time, independent of the Compose clock.
+    private fun waitForExternal(description: String, timeoutMs: Long = 30_000, predicate: () -> Boolean) {
         val deadline = now() + timeoutMs
         while (now() < deadline) {
             if (predicate()) return
@@ -146,28 +147,51 @@ class MilestoneRewardE2eTest {
         error("Timed out: $description; frame=" + frame())
     }
 
+    // Raw sleeps do not advance the Compose test clock. In particular, after
+    // JOGAR they can leave the menu's recomposition and GameScreen effects pending.
+    private fun waitForUi(description: String, timeoutMs: Long = 30_000, predicate: () -> Boolean) {
+        try {
+            compose.waitUntil(timeoutMillis = timeoutMs) { predicate() }
+        } catch (failure: Exception) {
+            val last = runCatching { frame() }.getOrNull()
+            val foreground = runCatching {
+                shell("dumpsys activity activities").lineSequence()
+                    .firstOrNull { it.contains("topResumedActivity") || it.contains("mResumedActivity") }
+                    ?.trim()
+            }.getOrNull()
+            status("UI_WAIT_FAILED stage=$description frame=$last foreground=$foreground")
+            throw IllegalStateException("UI wait failed: $description; frame=$last", failure)
+        }
+    }
+
     private fun present(matcher: SemanticsMatcher): Boolean =
         compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
 
     private fun menu() {
         status("WAIT_MENU: debug lab only, no account or remote telemetry")
-        waitFor("isolated gameplay menu", 120_000) {
+        waitForUi("isolated gameplay menu", 120_000) {
             present(hasText("JOGAR") and hasClickAction())
         }
         guard()
     }
 
     private fun play() {
-        compose.onNode(hasText("JOGAR") and hasClickAction()).performScrollTo().performClick()
-        waitFor("board ready (grant notification permission on AVD if requested)", 90_000) {
+        compose.onNode(hasText("JOGAR") and hasClickAction()).performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { click -> check(click()) { "JOGAR click rejected" } }
+        status("PLAY_CLICKED")
+        waitForUi("GameScreen composed", 45_000) { frame() != null }
+        status("BOARD_COMPOSED")
+        waitForUi("board ready (grant notification permission on AVD if requested)", 90_000) {
             frame()?.let { it.active && it.score == 0 } == true
         }
+        compose.onNodeWithTag(GameUiTags.BOARD).assertExists()
         compose.onNodeWithTag(GameUiTags.SCORE).assertTextEquals("0")
+        status("BOARD_READY score=0 dedicated=" + checkNotNull(frame()).dedicated)
     }
 
     private fun selectSkill(preferPrecision: Boolean) {
         val ordered = if (preferPrecision) cards else cards.reversed()
-        waitFor("free skill card") {
+        waitForUi("free skill card") {
             val selected = ordered.firstOrNull { present(hasText(it) and hasClickAction()) }
             if (selected == null) false else {
                 compose.onNode(hasText(selected) and hasClickAction()).performClick()
@@ -175,7 +199,7 @@ class MilestoneRewardE2eTest {
                 true
             }
         }
-        waitFor("close skill dialog") { frame()?.skill == false }
+        waitForUi("close skill dialog") { frame()?.skill == false }
     }
 
     /**
@@ -196,11 +220,16 @@ class MilestoneRewardE2eTest {
                     true
                 } else false
             }
-            if (!acted) SystemClock.sleep(4)
+            if (!acted) {
+                // The dedicated renderer submits real-time frames itself. A Compose
+                // fallback instead needs the normal instrumented Compose frame clock.
+                if (!before.dedicated) compose.mainClock.advanceTimeByFrame()
+                SystemClock.sleep(4)
+            }
         }
         check(acted) { "Could not align submitted block; previous=$before current=" + frame() }
         taps++
-        waitFor("real collision processed", 8_000) { frame()?.epoch?.let { it != before.epoch } == true }
+        waitForUi("real collision processed", 8_000) { frame()?.epoch?.let { it != before.epoch } == true }
     }
 
     private fun advanceTo(target: Int) {
@@ -219,7 +248,7 @@ class MilestoneRewardE2eTest {
                 // tolerance is half a logical step plus subpixel rounding.
                 tapWhen(f) { abs(it.left - it.targetLeft.coerceIn(0f, (it.boardWidth - it.width).coerceAtLeast(0f))) <= it.step * 0.60f + 0.75f }
             } else {
-                waitFor("game active or skill") { frame()?.let { it.active || it.skill || it.finished } == true }
+                waitForUi("game active or skill") { frame()?.let { it.active || it.skill || it.finished } == true }
             }
         }
         error("Target $target not reached in time; frame=" + frame())
@@ -291,7 +320,12 @@ class MilestoneRewardE2eTest {
             val f = frame() ?: error("Board disappeared")
             if (f.finished) return
             if (f.skill) { selectSkill(false); continue }
-            if (!f.active) { SystemClock.sleep(60); continue }
+            if (!f.active) {
+                waitForUi("game active, skill or game over") {
+                    frame()?.let { it.active || it.skill || it.finished } == true
+                }
+                continue
+            }
             // Seek non-overlap; if the tower is too wide, place off-centre
             // at a board edge to narrow it before trying another miss.
             tapWhen(f) {
@@ -306,7 +340,7 @@ class MilestoneRewardE2eTest {
 
     private fun rewardedRevive() {
         guard()
-        waitFor("AdMob official demo rewarded creative load", 150_000) {
+        waitForExternal("AdMob official demo rewarded creative load", 150_000) {
             adLogs().contains("rewarded | loaded")
         }
         loseNaturally()
@@ -315,11 +349,11 @@ class MilestoneRewardE2eTest {
         val showsBefore = adLogs().countEvent("shown")
         guard()
         compose.onNode(hasText("REVIVER COM ANÚNCIO") and hasClickAction()).performClick()
-        waitFor("real rewarded test ad shown", 45_000) { adLogs().countEvent("shown") == showsBefore + 1 }
+        waitForExternal("real rewarded test ad shown", 45_000) { adLogs().countEvent("shown") == showsBefore + 1 }
         status("TEST_AD_SHOWN: do not click on the creative; close only after reward is earned; never interact with a live ad")
-        waitFor("SDK onUserEarnedReward callback", 150_000) { adLogs().countEvent("earned") == before + 1 }
+        waitForExternal("SDK onUserEarnedReward callback", 150_000) { adLogs().countEvent("earned") == before + 1 }
         status("TEST_AD_EARNED: close the test creative manually if the SDK does not dismiss it")
-        waitFor("return to actual gameplay after rewarded ad dismissal", 120_000) {
+        waitForUi("return to actual gameplay after rewarded ad dismissal", 120_000) {
             frame()?.let { !it.finished && it.active && it.lives == 1 && it.score == lostScore } == true
         }
         assertEquals("Exactly one earned callback", before + 1, adLogs().countEvent("earned"))
@@ -329,6 +363,22 @@ class MilestoneRewardE2eTest {
 
     private fun String.countEvent(action: String): Int = lineSequence().count {
         it.substringAfter("rewarded | ", "").substringBefore(" ").trim() == action
+    }
+
+    @Test fun opensBoard() {
+        assumeTrue("Opt-in lab: -e milestoneLab true", args.getString("milestoneLab") == "true")
+        preflight()
+        main { MilestoneLabObservation.enabled = true }
+        try {
+            ActivityScenario.launch(MilestoneLabActivity::class.java).use {
+                menu()
+                play()
+                verifyProgress(0)
+                status("SMOKE_PASS score=0 balanceUnits=0 ledgerEntries=0")
+            }
+        } finally {
+            main { MilestoneLabObservation.enabled = false }
+        }
     }
 
     @Test fun playFortySeventyFiveAndOneHundred() {
@@ -368,3 +418,4 @@ class MilestoneRewardE2eTest {
         }
     }
 }
+

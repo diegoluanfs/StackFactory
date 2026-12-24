@@ -943,6 +943,7 @@ fun GameScreen(
                 MilestoneFrame(
                     score = score, epoch = movementEpoch, lives = lives, shield = shield,
                     finished = gameOver, skill = pickingSkill, active = active && (!dedicated || pose != null),
+                    dedicated = dedicated,
                     left = pose?.x ?: movingBlockX, width = movingBlockWidth,
                     targetLeft = gameWidthPx / 2f + top.x - top.width / 2f,
                     targetWidth = top.width, boardWidth = gameWidthPx,
@@ -1701,3 +1702,4 @@ private fun GameBackdrop(stage: BackdropStage, totalWidthPx: Float, adaptive: Bo
     )
 
 }
+

@@ -31,6 +31,24 @@ Em PowerShell, na pasta existente do StackFactory:
 No modo acima desligue todas as redes do AVD. Esse é o cenário de regressão
 da economia local; não solicita anúncios online.
 
+## Diagnóstico rápido da abertura do jogo
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\TESTAR-PREMIACOES.ps1 -Serial emulator-5554 -AdMobTest -Smoke
+
+Com internet ativa, esse cenário verifica o mesmo host debug e o modo demo,
+mas termina no score zero, sem colocar blocos ou creditar Lumis. Também pode
+ser executado sem `-AdMobTest` com todas as redes desligadas. Exige os marcadores
+`PLAY_CLICKED`, `BOARD_COMPOSED`, `BOARD_READY score=0` e `SMOKE_PASS`.
+Se aprovado, execute o cenário integral no mesmo AVD, desde que não haja
+progresso ou carteira existente. Aprovação do smoke não comprova os marcos
+nem o callback de anúncio.
+
+As esperas de interface sincronizam com o relógio de testes do Compose, em
+vez de congelar a recomposição com sleeps; o renderer dedicado continua
+submetendo frames em tempo real. Esperas de eventos externos do SDK usam
+tempo real. Uma falha de sincronização registra a etapa, a última observação
+e a Activity em primeiro plano, quando disponível.
+
 ## Integração AdMob
 
 A versão 1.9.5 tem uma política explícita que impede IDs de produção em
@@ -88,3 +106,4 @@ Limitações: não valida o bônus por sete dias, o envio de dados a uma
 carteira global, fill/receita em produção ou interação com o anúncio.
 É um teste de debug instrumentado, não do AAB assinado, e precisa ser
 executado num AVD com o SDK instalado.
+

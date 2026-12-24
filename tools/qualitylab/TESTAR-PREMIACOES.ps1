@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Serial,
-    [switch]$AdMobTest
+    [switch]$AdMobTest,
+    [switch]$Smoke
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,9 +49,12 @@ try {
     New-Item -ItemType Directory -Path $reports -Force | Out-Null
     $log = Join-Path $reports 'instrumentation.txt'
     $ads = $AdMobTest.IsPresent.ToString().ToLowerInvariant()
+    $method = if ($Smoke) { 'opensBoard' } else { 'playFortySeventyFiveAndOneHundred' }
+    $testClass = 'com.diegoluan.stackfactory.MilestoneRewardE2eTest#' + $method
+    if ($Smoke) { Write-Host 'Smoke: abre o tabuleiro e verifica saldo zero, sem jogar.' }
     $runnerArgs = @(
         '-s', $Serial, 'shell', 'am', 'instrument', '-w', '-r',
-        '-e', 'class', 'com.diegoluan.stackfactory.MilestoneRewardE2eTest',
+        '-e', 'class', $testClass,
         '-e', 'milestoneLab', 'true',
         '-e', 'adMobTestMode', $ads,
         'com.diegoluan.stackfactory.test/androidx.test.runner.AndroidJUnitRunner'
@@ -58,23 +62,34 @@ try {
     & $adb @runnerArgs 2>&1 | Tee-Object -FilePath $log
     $adbExit = $LASTEXITCODE
     $raw = Get-Content -Raw $log
-    $required = @(
-        'CHECK replay=false score=39 tier=NONE balanceUnits=0 ledgerEntries=0',
-        'CHECK replay=false score=40 tier=BRONZE balanceUnits=10 ledgerEntries=1',
-        'CHECK replay=false score=74 tier=BRONZE balanceUnits=10 ledgerEntries=1',
-        'CHECK replay=false score=75 tier=SILVER balanceUnits=20 ledgerEntries=2',
-        'CHECK replay=false score=99 tier=SILVER balanceUnits=20 ledgerEntries=2',
-        'CHECK replay=false score=100 tier=GOLD balanceUnits=30 ledgerEntries=3',
-        'CHECK replay=true score=40 tier=GOLD balanceUnits=30 ledgerEntries=3',
-        'CHECK replay=true score=75 tier=GOLD balanceUnits=30 ledgerEntries=3',
-        'CHECK replay=true score=100 tier=GOLD balanceUnits=30 ledgerEntries=3',
-        'SF_MILESTONE PASS'
-    )
-    if ($AdMobTest) { $required += 'REVIVE_OK' }
+    $required = @('SF_MILESTONE PLAY_CLICKED', 'SF_MILESTONE BOARD_COMPOSED', 'SF_MILESTONE BOARD_READY score=0')
+    if ($Smoke) {
+        $required += @('CHECK replay=false score=0 tier=NONE balanceUnits=0 ledgerEntries=0',
+            'SF_MILESTONE SMOKE_PASS score=0 balanceUnits=0 ledgerEntries=0')
+    } else {
+        $required += @(
+            'CHECK replay=false score=39 tier=NONE balanceUnits=0 ledgerEntries=0',
+            'CHECK replay=false score=40 tier=BRONZE balanceUnits=10 ledgerEntries=1',
+            'CHECK replay=false score=74 tier=BRONZE balanceUnits=10 ledgerEntries=1',
+            'CHECK replay=false score=75 tier=SILVER balanceUnits=20 ledgerEntries=2',
+            'CHECK replay=false score=99 tier=SILVER balanceUnits=20 ledgerEntries=2',
+            'CHECK replay=false score=100 tier=GOLD balanceUnits=30 ledgerEntries=3',
+            'CHECK replay=true score=40 tier=GOLD balanceUnits=30 ledgerEntries=3',
+            'CHECK replay=true score=75 tier=GOLD balanceUnits=30 ledgerEntries=3',
+            'CHECK replay=true score=100 tier=GOLD balanceUnits=30 ledgerEntries=3',
+            'SF_MILESTONE PASS'
+        )
+        if ($AdMobTest) { $required += 'REVIVE_OK' }
+    }
     $missing = @($required | Where-Object { -not $raw.Contains($_) })
     if ($adbExit -ne 0 -or $raw -notmatch 'OK \(1 test\)' -or
         $raw -match 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' -or $missing.Count -gt 0) {
         throw "Homologacao FALHOU ou incompleta. Eventos ausentes: $($missing -join '; '). Evidencia: $log"
     }
-    Write-Host "HOMOLOGACAO APROVADA. Evidencia: $log" -ForegroundColor Green
+    if ($Smoke) {
+        Write-Host "SMOKE APROVADO (somente abertura; rode o teste completo a seguir). Evidencia: $log" -ForegroundColor Green
+    } else {
+        Write-Host "HOMOLOGACAO APROVADA. Evidencia: $log" -ForegroundColor Green
+    }
 } finally { Pop-Location }
+
