@@ -120,3 +120,27 @@ evidência incompleta não é convertido em aprovação; `production_status` per
 `NOT_APPROVED`. O script não valida a estética das telas ou as páginas padrão e
 Bronze ao vivo. O próximo passo depois da automação é a revisão dos screenshots
 reais e das evidências dos consoles antes de gerar o AAB pelo Android Studio.
+
+### Acompanhamento visual do Release Gate
+
+A execução mostra barras de **etapas aprovadas** e, nas partidas temporizadas,
+progresso confirmado pelo dispositivo, tempo decorrido e tempo de jogo
+restante estimado. Em terminal interativo a linha é atualizada a cada
+segundo; se a saída for redirecionada, mantém atualizações periódicas
+legíveis. A fase Android mostra o subteste do script de compliance;
+o Auth Emulator exibe quantos dos cenários foram executados.
+
+O cronômetro da partida começa pelo marcador `TIMED_BEGIN`, não pelo início
+do ADB. Se os sinais param, o painel informa a espera, sem declarar aprovação.
+O tempo total de execução depende de Gradle, rede, emulador e intervenções:
+42 minutos de jogo em modo estendido são apenas a duração programada das
+partidas, não um prazo total. Os logs completos e o `summary.json` continuam
+sendo a evidência; a interface não substitui os verificadores de JUnit,
+duração, callbacks ou compliance.
+
+Antes de iniciar, execute `adb devices -l`. Mantenha somente o AVD dedicado
+conectado e com estado `device`; o serial pode mudar entre sessões. Se
+aparecer `offline`, aguarde o boot/desbloqueio e reconecte o AVD pelo
+Android Studio. O relatório inclui o estado do serial solicitado e a
+quantidade de outros dispositivos, sem registrar identificadores de
+aparelhos físicos. Não há tentativa automática de desconectar dispositivos.

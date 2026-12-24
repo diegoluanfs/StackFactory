@@ -293,6 +293,7 @@ class QualityGameplayTest {
             requireOffline()
             shell("dumpsys gfxinfo $pkg reset")
             val begin = now()
+            status("TIMED_BEGIN seconds=$seconds")
             var nextTouch = begin + 500
             var lastAction = begin
             var lastNetworkCheck = begin

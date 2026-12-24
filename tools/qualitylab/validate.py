@@ -154,29 +154,32 @@ def find_adb():
         if p.is_file(): return str(p)
     raise RuntimeError('ADB not found. Set ANDROID_HOME or add platform-tools to PATH.')
 
-def run_logged(cmd,path,cwd=None,timeout=900):
+def run_logged(cmd,path,cwd=None,timeout=900,progress=None):
     """Keep exact output on disk; stream Gradle lines, not large instrumentation evidence."""
-    print('RUN:', ' '.join(map(str,cmd)),flush=True)
+    if progress is None: print('RUN:', ' '.join(map(str,cmd)),flush=True)
     live=any(str(x).lower()=='gradlew.bat' for x in cmd)
     with path.open('wb') as out, path.open('rb') as reader:
         with subprocess.Popen(cmd,cwd=cwd,stdout=out,stderr=subprocess.STDOUT) as process:
             start=time.monotonic(); heartbeat=start; pending=b''
             def drain(final=False):
                 nonlocal pending
-                if not live: return
+                if not live and progress is None: return
                 pending+=reader.read()
                 lines=pending.split(b'\n'); pending=lines.pop()
                 if final and pending: lines.append(pending); pending=b''
-                for line in lines: print(line.decode('utf-8',errors='replace').rstrip('\r'),flush=True)
+                decoded=[line.decode('utf-8',errors='replace').rstrip('\r') for line in lines]
+                if progress is not None: progress(time.monotonic()-start,decoded)
+                elif live:
+                    for line in decoded: print(line,flush=True)
             try:
                 while True:
                     drain()
                     remaining=timeout-(time.monotonic()-start)
                     if remaining<=0: raise subprocess.TimeoutExpired(cmd,timeout)
                     try:
-                        process.wait(timeout=min(1 if live else 5,remaining)); break
+                        process.wait(timeout=min(1 if live or progress is not None else 5,remaining)); break
                     except subprocess.TimeoutExpired:
-                        if time.monotonic()-heartbeat>=15:
+                        if progress is None and time.monotonic()-heartbeat>=15:
                             print(f'ACTIVE {path.name}: {int(time.monotonic()-start)}s elapsed, {path.stat().st_size} log bytes',flush=True)
                             heartbeat=time.monotonic()
             except BaseException:

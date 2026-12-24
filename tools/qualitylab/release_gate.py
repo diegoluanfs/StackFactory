@@ -20,6 +20,7 @@ from pathlib import Path
 
 import account_lab
 import validate as legacy
+from quality_progress import Progress, duration
 
 PACKAGE = 'com.diegoluan.stackfactory'
 PREFIX = PACKAGE + '.'
@@ -114,6 +115,57 @@ def exact_instrument(text, cls, method):
         raise RuntimeError('Unexpected instrumentation method')
 
 
+def adb_device_inventory(text):
+    """Parse the actual table; accept CRLF and never infer a ready device."""
+    header = False
+    entries = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line == 'List of devices attached':
+            if header:
+                raise RuntimeError('ADB returned duplicate device tables')
+            header = True
+            continue
+        if not header or not line:
+            continue
+        fields = line.split(None, 1)
+        if len(fields) != 2:
+            raise RuntimeError('ADB device table malformed; run adb devices -l')
+        serial, state = fields
+        # "no permissions ..." may contain additional text; do not store it.
+        if state.startswith('no permissions'):
+            state = 'no permissions'
+        elif state not in ('device', 'offline', 'unauthorized', 'bootloader', 'recovery',
+                           'sideload', 'rescue', 'connecting', 'authorizing', 'unknown'):
+            state = 'unknown'
+        entries.append((serial, state))
+    if not header:
+        raise RuntimeError('ADB device table not found; run adb devices -l')
+    return entries
+
+
+def require_dedicated_inventory(entries, serial):
+    target = [state for identifier, state in entries if identifier == serial]
+    # Store safe diagnostics, never the serials of unexpected physical devices.
+    emulators = [identifier for identifier, _ in entries
+                 if identifier != serial and re.fullmatch(r'emulator-\d+', identifier)]
+    others = len(entries) - len(target)
+    report = dict(requested_serial=serial, listed_devices=len(entries),
+                  target_state=target[0] if len(target) == 1 else 'missing_or_ambiguous',
+                  other_devices=others, other_emulators=emulators)
+    if not target:
+        report['error'] = f'{serial} nao encontrado. Abra o AVD e confira adb devices -l.'
+        if emulators:
+            report['error'] += ' Emuladores detectados: ' + ', '.join(emulators)
+    elif len(target) != 1:
+        report['error'] = f'Serial {serial} ambiguo; confira adb devices -l.'
+    elif target[0] != 'device':
+        report['error'] = f'{serial} esta {target[0]}; aguarde ficar device.'
+    elif others:
+        report['error'] = f'{others} outro(s) dispositivo(s) listado(s). Desconecte-os; mantenha somente {serial}.'
+    return report
+
+
 class Gate:
     def __init__(self, root, serial, folder):
         self.root, self.serial, self.folder = root, serial, folder
@@ -130,21 +182,39 @@ class Gate:
         (self.folder/'summary.json').write_text(json.dumps(self.summary, indent=2, ensure_ascii=False), encoding='utf-8')
 
     def step(self, name, action):
-        print(f'=== {name} ===', flush=True)
+        self.progress.begin(name)
+        started = time.monotonic()
+        passed = False
         try:
             result = action()
             self.summary['steps'][name] = result or {'status': 'PASSED'}
-        except Exception as exc:
+            passed = True
+        except BaseException as exc:
             self.summary['steps'][name] = {'status': 'FAILED', 'error': str(exc)}
             raise
         finally:
+            self.summary['steps'][name]['seconds'] = round(time.monotonic()-started, 2)
+            self.progress.finish(passed)
             self.save()
+
+    def logged(self, args, path, timeout, title, cwd=None, goal=None):
+        self.progress.job(title, goal)
+        try:
+            return legacy.run_logged(args, path, cwd=cwd or self.root, timeout=timeout,
+                                     progress=self.progress.tick)
+        finally:
+            if goal is None:
+                self.progress.end_job()
+            else:
+                # The timed workload is not credited until its JUnit and
+                # regression evidence is subsequently verified.
+                self.progress.clear()
 
     def cmd(self, *args, timeout=30):
         return subprocess.check_output(args, cwd=self.root, stderr=subprocess.DEVNULL, timeout=timeout).decode('utf-8', 'replace').strip()
 
     def dev(self, label, *args):
-        return legacy.run_logged([self.adb, '-s', self.serial, *args], self.folder/(label+'.log'), cwd=self.root, timeout=60)
+        return self.logged([self.adb, '-s', self.serial, *args], self.folder/(label+'.log'), 60, label)
 
     def device(self, *args):
         return self.cmd(self.adb, '-s', self.serial, *args)
@@ -152,11 +222,16 @@ class Gate:
     def check(self):
         if not re.fullmatch(r'emulator-\d+', self.serial):
             raise RuntimeError('Dedicated emulator required')
-        devices = re.findall(r'(?m)^(\S+)\s+device\s*$', self.cmd(self.adb,'devices'))
-        if devices != [self.serial] or self.device('shell','getprop','ro.kernel.qemu') != '1':
-            raise RuntimeError('Connect only the named dedicated emulator')
+        inventory = adb_device_inventory(self.cmd(self.adb,'devices'))
+        report = require_dedicated_inventory(inventory, self.serial)
+        self.summary['device_preflight'] = report
+        self.save()
+        if 'error' in report:
+            raise RuntimeError(report['error'])
+        if self.device('shell','getprop','ro.kernel.qemu') != '1':
+            raise RuntimeError('O dispositivo selecionado nao foi confirmado como emulador Android.')
         if self.device('shell','getprop','sys.boot_completed') != '1':
-            raise RuntimeError('Wait for the emulator to finish booting and unlock it')
+            raise RuntimeError('Aguarde o boot do emulador e desbloqueie a tela.')
         if self.cmd('git','branch','--show-current') != 'fix/compliance-v1.9.1' or self.cmd('git','status','--porcelain'):
             raise RuntimeError('Switch to the clean compliance branch; no files will be reset')
         self.head = self.cmd('git','rev-parse','HEAD')
@@ -186,10 +261,11 @@ class Gate:
         if self.network() != ('1','0'):
             raise RuntimeError('Dedicated emulator is not offline')
 
-    def instrument(self, cls, method, extra=(), timeout=400, label=None):
+    def instrument(self, cls, method, extra=(), timeout=400, label=None, goal=None):
         log = self.folder/((label or method)+'.log')
-        text = legacy.run_logged([self.adb,'-s',self.serial,'shell','am','instrument','-w','-r',
-                                  '-e','class',cls+'#'+method,*extra,RUNNER], log, cwd=self.root, timeout=timeout)
+        text = self.logged([self.adb,'-s',self.serial,'shell','am','instrument','-w','-r',
+                            '-e','class',cls+'#'+method,*extra,RUNNER], log, timeout,
+                           f'Partida de {duration(goal)}' if goal else method, goal=goal)
         exact_instrument(text, cls, method)
         return text
 
@@ -200,7 +276,7 @@ class Gate:
                 '-DeviceTests','-DedicatedOfflineEmulator','-Serial',self.serial]
         if highest is not None:
             args += ['-HighestUsedVersionCode',str(highest)]
-        output = legacy.run_logged(args, self.folder/'homologar.log', cwd=self.root, timeout=7200)
+        output = self.logged(args, self.folder/'homologar.log', 7200, 'Compliance Android')
         matches = re.findall(r'(?m)^Report: (.+summary\.json)\s*$', output)
         if len(matches) != 1:
             raise RuntimeError('Missing unique compliance report')
@@ -234,8 +310,10 @@ class Gate:
 
     def auth(self):
         self.offline()
+        # ADB setup/cleanup has its own jobs; the Firebase process reports scenario counts.
         return account_lab.run_auth_lab(self.root,self.folder,self.adb,self.serial,self.dev,
-                                        methods=account_lab.RELEASE_AUTH_METHODS)
+                                        methods=account_lab.RELEASE_AUTH_METHODS,
+                                        progress=self.progress.auth_tick)
 
     def regression(self, extended):
         self.offline()
@@ -245,8 +323,10 @@ class Gate:
         durations=(120,600,1800) if extended else (120,)
         for seconds in durations:
             log=self.instrument(cls,'automatedHumanLikePlay',('-e','seconds',str(seconds),'-e','seed','42'),
-                                timeout=seconds+180,label=f'gameplay-{seconds}s')
+                                timeout=seconds+180,label=f'gameplay-{seconds}s',goal=seconds)
             legacy.verify_regression(log,seconds)
+            self.progress.end_job(verified_goal=seconds)
+            self.progress.notice(f'  OK | partida de {duration(seconds)} validada', 'ok')
         return dict(status='PASSED',seconds=list(durations),round_trips=['touch','semantic'])
 
     def capture(self):
@@ -275,7 +355,7 @@ class Gate:
     def online(self):
         if self.network()[0] != '0':
             raise RuntimeError('Restore Internet on the dedicated emulator first')
-        print('ONLINE: on the emulator, select a synthetic adult DOB, sign in with an authorized test account, and explicitly enable statistics. The test then starts and exits a game. Do not enter personal credentials or click ads.', flush=True)
+        self.progress.notice('ACAO MANUAL: no emulador, informe idade adulta sintetica, entre com conta Firebase de teste autorizada e habilite estatisticas explicitamente. Nao use credenciais pessoais nem clique em anuncios.', 'attention')
         old = self.device('shell','getprop','debug.firebase.analytics.app')
         stamp = self.device('shell','date','+%m-%d_%H:%M:%S').replace('_',' ')+'.000'
         if not re.fullmatch(r'\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.000',stamp):
@@ -303,12 +383,22 @@ class Gate:
                     self.device('shell','setprop','debug.firebase.analytics.app',old or '.none.')
 
     def self_tests(self):
-        legacy.run_logged([sys.executable,'-m','unittest','test_release_gate','test_account_lab.AuthRunnerTests','-v'],
-                          self.folder/'automation-self-tests.log',cwd=Path(__file__).resolve().parent,timeout=120)
+        self.logged([sys.executable,'-m','unittest','test_release_gate','test_account_lab.AuthRunnerTests','-v'],
+                    self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
     def run(self, highest, live, extended=False):
-        self.check()
+        self.progress = Progress(live, extended)
+        self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
+        self.progress.notice('Jogabilidade programada: ' + duration(sum(self.progress.goals)) +
+                             ' (mais build, testes e eventuais interacoes manuais).')
+        self.progress.begin('preflight')
+        try:
+            self.check()
+        except BaseException:
+            self.progress.finish(False)
+            raise
+        self.progress.finish(True)
         self.step('automation_self_tests',lambda: self.self_tests())
         self.step('store_material_technical',lambda: store_audit(self.root))
         account_lab.firebase_command(self.root)  # fail early rather than after a long build
@@ -336,10 +426,16 @@ class Gate:
             self.step('online_demo_and_analytics',self.online)
         else:
             self.summary['steps']['online_demo_and_analytics'] = {'status':'NOT_REQUESTED'}
-        if self.cmd('git','rev-parse','HEAD') != self.head or self.cmd('git','status','--porcelain'):
-            raise RuntimeError('Source changed during validation')
+        def check_final():
+            if self.cmd('git','rev-parse','HEAD') != self.head or self.cmd('git','status','--porcelain'):
+                raise RuntimeError('Source changed during validation')
+            return {'status':'PASSED'}
+        self.step('final_integrity', check_final)
         self.summary['automation_status'] = 'REQUESTED_STEPS_PASSED'
+        self.summary['elapsed_seconds'] = round(time.monotonic()-self.progress.start_time,2)
         self.save()
+        self.progress.notice('AUTOMACAO CONCLUIDA | ' + duration(self.summary['elapsed_seconds']) +
+                             ' | Publicacao ainda nao aprovada; confira o relatorio.')
 
 
 def main():
@@ -364,6 +460,9 @@ def main():
         if gate:
             gate.summary['automation_status']='FAILED'
             gate.summary['failure']=str(exc)
+            if hasattr(gate, 'progress'):
+                gate.progress.clear()
+                gate.summary['elapsed_seconds']=round(time.monotonic()-gate.progress.start_time,2)
             gate.save()
         print(f'FAILED: {exc}',flush=True)
         return 1

@@ -1,4 +1,6 @@
 import json
+import io
+import sys
 import struct
 import tempfile
 import unittest
@@ -7,6 +9,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 import release_gate as g
 import account_lab as a
+import quality_progress as qp
+import validate as v
 
 
 def png(w=512,h=512,color=6):
@@ -88,6 +92,108 @@ class ReleaseGateTests(unittest.TestCase):
         gate=g.Gate.__new__(g.Gate);gate.serial='physical';gate.cmd=Mock()
         with self.assertRaises(RuntimeError):gate.check()
         gate.cmd.assert_not_called()
+
+class DeviceInventoryTests(unittest.TestCase):
+    def test_device_table_crlf(self):
+        actual = g.adb_device_inventory('List of devices attached\r\nemulator-5554\tdevice\r\n')
+        self.assertEqual(actual, [('emulator-5554','device')])
+        self.assertNotIn('error', g.require_dedicated_inventory(actual,'emulator-5554'))
+
+    def test_missing_offline_unauthorized_and_wrong_serial(self):
+        for entries, expected in (
+            ([], 'nao encontrado'),
+            ([('emulator-5554','offline')], 'offline'),
+            ([('emulator-5554','unauthorized')], 'unauthorized'),
+            ([('emulator-5556','device')], 'emulator-5556'),
+        ):
+            with self.subTest(entries=entries):
+                self.assertIn(expected, g.require_dedicated_inventory(entries,'emulator-5554')['error'])
+
+    def test_no_unexpected_physical_identifiers_in_report(self):
+        entries = [('emulator-5554','device'),('private-phone-id','device')]
+        report = g.require_dedicated_inventory(entries,'emulator-5554')
+        self.assertEqual(report['other_devices'],1)
+        self.assertIn('Desconecte',report['error'])
+        self.assertNotIn('private-phone-id',json.dumps(report))
+
+    def test_other_offline_device_and_duplicate_target_blocked(self):
+        for entries in (
+            [('emulator-5554','device'),('emulator-5556','offline')],
+            [('emulator-5554','device'),('emulator-5554','device')],
+        ):
+            self.assertIn('error', g.require_dedicated_inventory(entries,'emulator-5554'))
+
+    def test_missing_table_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError,'table not found'):
+            g.adb_device_inventory('ADB error')
+
+    def test_gate_reports_inventory_before_any_device_or_network_change(self):
+        gate = g.Gate.__new__(g.Gate)
+        gate.serial='emulator-5554'; gate.adb='adb'; gate.summary={}
+        gate.cmd=Mock(return_value='List of devices attached\nemulator-5554\toffline')
+        gate.device=Mock(); gate.save=Mock()
+        with self.assertRaisesRegex(RuntimeError,'offline'):
+            gate.check()
+        self.assertEqual(gate.summary['device_preflight']['target_state'],'offline')
+        gate.save.assert_called_once()
+        gate.device.assert_not_called()
+
+
+class VisualProgressTests(unittest.TestCase):
+    def setUp(self):
+        self.stream = io.StringIO()
+        self.clock = Mock(return_value=0.0)
+        self.progress = qp.Progress(live=True,extended=True,stream=self.stream,clock=self.clock)
+        self.progress.begin('gameplay_regression')
+
+    def test_extended_plan_and_no_fake_percent_during_setup(self):
+        self.assertEqual(sum(self.progress.goals), 2520)
+        self.progress.job('Partida',120)
+        self.assertIn('Preparando jogo 02:00', self.stream.getvalue())
+        self.assertIsNone(self.progress.observed)
+        self.assertIn('42:00',self.stream.getvalue())
+
+    def test_countdown_anchors_to_device_and_stops_on_stale_signal(self):
+        self.progress.job('Partida',120)
+        self.clock.return_value = 35
+        self.progress.tick(35,['SF_AUTO TIMED_BEGIN seconds=120'])
+        self.assertEqual(self.progress.observed,0)
+        self.clock.return_value = 80
+        self.progress.tick(80,['SF_AUTO PROGRESS elapsed=45s taps=5 restarts=0 skills=1'])
+        self.assertIn('37% | falta ~01:15',self.stream.getvalue())
+        self.clock.return_value = 105
+        self.progress.tick(105,[])
+        self.assertIn('aguardando sinal do jogo',self.stream.getvalue())
+        self.assertEqual(self.progress.observed,45)
+
+    def test_completed_duration_does_not_approve_job_or_phase(self):
+        self.progress.job('Partida',120)
+        self.progress.tick(120,['SF_AUTO COUNTS elapsedMs=120001 taps=20 restarts=1 skills=1 resumes=2'])
+        self.assertIn('validando resultado',self.stream.getvalue())
+        self.assertEqual(self.progress.completed,set())
+        self.assertEqual(self.progress.finished_goals,set())
+        self.progress.end_job(verified_goal=120)
+        self.assertEqual(self.progress.finished_goals,{120})
+        self.progress.finish(False)
+        self.assertIn('FALHOU',self.stream.getvalue())
+        self.assertEqual(self.progress.completed,set())
+
+    def test_compliance_only_displays_allowlisted_substeps(self):
+        self.progress.job('Compliance Android')
+        self.progress.tick(0,['raw sensitive text','=== 04-debug-unit ===','=== arbitrary ==='])
+        self.assertIn('5/12 04-debug-unit',self.stream.getvalue())
+        self.assertNotIn('raw sensitive text',self.stream.getvalue())
+        self.assertNotIn('arbitrary',self.stream.getvalue())
+
+    def test_logged_lines_are_streamed_and_kept_exactly(self):
+        with tempfile.TemporaryDirectory() as d:
+            target=Path(d)/'runner.log'
+            observed=[]
+            result=v.run_logged([sys.executable,'-c',"print('line1'); print('line2')"],
+                                target,timeout=10,progress=lambda elapsed,lines: observed.extend(lines))
+            self.assertEqual(result,'line1\nline2\n')
+            self.assertEqual(observed,['line1','line2'])
+
 
 if __name__=='__main__':
     unittest.main()
