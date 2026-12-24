@@ -42,7 +42,9 @@ def config():
 
 AUTH_METHODS = ('googleRegistrationLoginLogoutAndDistinctAccount', 'collisionDoesNotReplaceGuestUntilExplicitDecision', 'visitorLinkKeepsUidAndReloginRestoresIt')
 
-CHILD = r'''import os, subprocess, sys
+RELEASE_AUTH_METHODS = AUTH_METHODS + ('registeredEmailCanReloginAndGuestCannotPlay', 'duplicateEmailDoesNotReplaceExistingAccount')
+
+CHILD_TEMPLATE = r'''import os, subprocess, sys
 from pathlib import Path
 # One fresh Android process per scenario; never reuse deleted FirebaseApp SDK state.
 methods = __METHODS__
@@ -73,10 +75,11 @@ with log.open('wb') as combined:
         combined.write(part.read_bytes())
         combined.flush()
 sys.exit(2 if failed else 0)
-'''.replace('__METHODS__', repr(AUTH_METHODS))
+'''
+CHILD = CHILD_TEMPLATE.replace('__METHODS__', repr(AUTH_METHODS))
 
-def verify_auth_runs(log):
-    for method in AUTH_METHODS:
+def verify_auth_runs(log, methods=AUTH_METHODS):
+    for method in methods:
         part = log.with_name('auth_instrument_' + method + '.txt')
         if not part.is_file():
             raise RuntimeError('Missing auth scenario: ' + method)
@@ -89,7 +92,10 @@ def verify_auth_runs(log):
         if classes != [AUTH_TEST, AUTH_TEST] or methods != [method, method]:
             raise RuntimeError('Wrong auth scenario evidence: ' + method)
 
-def run_auth_lab(root,folder,adb,serial,dev):
+def run_auth_lab(root,folder,adb,serial,dev,methods=AUTH_METHODS):
+    if tuple(methods) not in (AUTH_METHODS, RELEASE_AUTH_METHODS):
+        raise ValueError('Unsupported Auth test scenario set')
+    methods = tuple(methods)
     if not re.fullmatch(r'emulator-\d+',serial): raise RuntimeError('Dedicated emulator required')
     cli=firebase_command(root)
     assert_port_free()
@@ -113,7 +119,7 @@ def run_auth_lab(root,folder,adb,serial,dev):
         with tempfile.TemporaryDirectory(prefix='sf-auth-demo-',dir=location(root,'tmp')) as temp:
             work=Path(temp)
             (work/'firebase.json').write_text(json.dumps(config()),encoding='utf-8')
-            (work/'auth_child.py').write_text(CHILD,encoding='utf-8')
+            (work/'auth_child.py').write_text(CHILD_TEMPLATE.replace('__METHODS__', repr(methods)),encoding='utf-8')
             log=(folder/'auth_instrument.txt').resolve()
             env={**os.environ,'SF_ACCOUNT_ADB':adb,'SF_ACCOUNT_SERIAL':serial,'SF_ACCOUNT_LOG':str(log)}
             # The demo project is fixed, never inferred from the user's cloud configuration.
@@ -130,7 +136,7 @@ def run_auth_lab(root,folder,adb,serial,dev):
                         try: code=proc.wait(timeout=15); break
                         except subprocess.TimeoutExpired:
                             elapsed+=15; print(f'ACTIVE Auth lab: {elapsed}s',flush=True)
-                            if elapsed>=720: raise RuntimeError('Auth lab timeout')
+                            if elapsed>=180 * len(methods) + 180: raise RuntimeError('Auth lab timeout')
                 except BaseException:
                     # Only terminate the process tree started for this private demo run.
                     if proc.poll() is None:
@@ -140,8 +146,8 @@ def run_auth_lab(root,folder,adb,serial,dev):
                     raise
             if code!=0: raise RuntimeError(f'Auth emulator/test exit {code}; see auth_emulator.txt and auth_instrument.txt')
             if not log.is_file(): raise RuntimeError('Auth test log missing')
-            verify_auth_runs(log)
-        return {'status':'PASSED','count':3,'project':PROJECT,'realGoogleOAuth':'NOT_RUN'}
+            verify_auth_runs(log, methods)
+        return {'status':'PASSED','count':len(methods),'project':PROJECT,'realGoogleOAuth':'NOT_RUN'}
     finally:
         if owned:
             entries=reverse_entries(dev('auth_reverse_cleanup_check','reverse','--list'))

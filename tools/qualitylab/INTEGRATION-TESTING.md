@@ -66,3 +66,57 @@ O script imprime exclusivamente os códigos e operações sanitizados do StackAu
 
 ### Firebase Authentication: evidence to collect
 The live Console showed Email/Password enabled after the provider change; verify actual end-to-end device behavior. Use an authorized test email, an eight-character or longer password matching the server policy, and an online debug emulator. Create account, confirm its presence in Authentication > Users, sign out, sign in with the same email, and request password reset. Do not share credentials. Google sign-in is independent: check the actual debug signing certificate against Firebase project settings and the Android OAuth clients. `DIAGNOSTICAR-AUTH.ps1` reports codes without raw logs.
+
+## Homologação consolidada (automação 1.9.5)
+
+Na raiz, Windows, com Java, Android SDK/ADB, Python 3.12, Node.js e Firebase CLI
+já instalados, um AVD descartável, desbloqueado, sem usuário Firebase ativo
+no início e sem dados pessoais. Comece com rede ligada se usar `--live`.
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live
+```
+
+O sinalizador confirma que o AVD é dedicado: a automação altera temporariamente
+modo avião/Wi-Fi e restaura o estado original em `finally`. Não desinstala,
+limpa dados, apaga contas ou altera a rede do computador. Se houver conta ativa
+no AVD, encerre a sessão na interface ou utilize outro AVD descartável; não use
+um aparelho pessoal. Não feche a janela durante a restauração; se houver falha,
+confira manualmente as configurações do emulador.
+
+Etapas:
+- Testes do orquestrador; validação técnica das duas descrições e artes, ícone,
+  integridade PNG, dimensões, formato e comprimentos.
+- Homologação Debug/Release, lint, auditoria de manifestação mesclada, regressões
+  instrumentadas selecionadas; autenticação do APK instalado pelo SHA-256.
+- Laboratório Firebase Auth isolado `demo-stackfactory-account`, cinco cenários
+  incluindo cadastro e retorno por e-mail, duplicidade, OAuth *simulado*,
+  conversão e colisão. Nenhuma conta cloud criada por esta etapa.
+- Pausa/retomada por gesto e por semântica, regressão automatizada por 120s;
+  `--extended` acrescenta 600s e 1800s (cerca de 40 min).
+- Quatro screenshots reais do laboratório debug (login, menu, gameplay, pausa).
+  São capturas de revisão, **não** materiais de publicação. Não contêm conteúdo
+  gerado ou layout fictício. Revisão visual do público e capturas de habilidades,
+  resultados, guia, avatares e recompensas da versão release continuam pendentes.
+- Com `--live`, o teste abre a interface normal em modo de anúncios de
+  demonstração. Informe idade adulta sintética, faça login com conta Firebase
+  autorizada exclusivamente para testes e escolha explicitamente as estatísticas.
+  O teste espera até 240s por essa condição. Em seguida inicia e encerra uma
+  partida pela interface e aguarda callbacks. Não clica em nenhum anúncio, não
+  grava credenciais, não faz compras nem cria contas cloud automaticamente.
+  O resultado registra callbacks demo dos três formatos, ativação local e pedidos
+  de eventos de jogo. A entrega no DebugView, OAuth/recuperação reais, eventual
+  fill comercial, e política de público no Console permanecem verificações externas.
+
+Sem `--live` executa somente a fase offline. Para repetir exclusivamente
+a etapa online em caso de falta de rede/conta, há o runner interativo
+`VALIDAR-ADMOB-ANALYTICS.ps1` original. Para conferir o maior código real já
+usado na Play, informe `--highest-used-version-code N` somente após verificá-lo.
+Nenhuma versão é gerada para publicação nem enviada pelo orquestrador.
+
+O relatório consolidado fica em `.qualitylab/release-gate-*/summary.json`
+com logs e capturas em subpastas. Um teste que falha, callback ausente ou
+evidência incompleta não é convertido em aprovação; `production_status` permanece
+`NOT_APPROVED`. O script não valida a estética das telas ou as páginas padrão e
+Bronze ao vivo. O próximo passo depois da automação é a revisão dos screenshots
+reais e das evidências dos consoles antes de gerar o AAB pelo Android Studio.

@@ -216,6 +216,53 @@ class QualityGameplayTest {
     @Test fun pauseRoundTripTouch() = verifyPauseRoundTrip(false)
     @Test fun pauseRoundTripSemantic() = verifyPauseRoundTrip(true)
 
+    /** Real offline UI captures: evidence for human review, never store-ready release images. */
+    @Test fun captureStoreReview() {
+        val requested = InstrumentationRegistry.getArguments().getString("sfCaptureRun")
+        org.junit.Assume.assumeTrue("Explicit capture run required", requested != null)
+        val run = requireNotNull(requested)
+        require(run.matches(Regex("[a-f0-9]{16}")))
+        requireOffline()
+        check(shell("getprop ro.kernel.qemu").trim() == "1")
+        configureViewIds()
+        val folder = java.io.File(inst.targetContext.filesDir, "qualitylab-store/$run")
+        check(folder.mkdirs()) { "Capture directory already exists or cannot be created" }
+        fun capture(name: String) {
+            requireOffline()
+            check(nodes().isNotEmpty()) { "StackFactory is not the foreground window" }
+            val bitmap = automation.takeScreenshot() ?: error("Screenshot unavailable")
+            try {
+                val file = java.io.File(folder, "$name.png")
+                check(file.createNewFile())
+                file.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { bitmap.recycle() }
+            status("STORE_CAPTURED $name")
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val deadline = now() + 30_000L
+            while (now() < deadline && !nodes().has("Sua conta, seu progresso")) {
+                requireOffline(); SystemClock.sleep(250)
+            }
+            check(nodes().has("Sua conta, seu progresso")) { "Unauthenticated login screen unavailable" }
+            capture("01-login")
+        }
+        val rng = Random(42)
+        ActivityScenario.launch(GameplayLabActivity::class.java).use {
+            waitMenu(rng)
+            capture("02-menu")
+            tap(nodes().exact("JOGAR") ?: error("JOGAR unavailable"), rng)
+            val deadline = now() + 25_000L
+            while (now() < deadline && nodes().screen() != QualityPausePolicy.Screen.PLAYING) {
+                requireOffline(); SystemClock.sleep(250)
+            }
+            awaitScreen(QualityPausePolicy.Screen.PLAYING, "capture_board")
+            capture("03-gameplay")
+            semanticClick(GameUiTags.PAUSE)
+            awaitScreen(QualityPausePolicy.Screen.PAUSED, "capture_pause")
+            capture("04-pause")
+        }
+    }
+
     @Test fun automatedHumanLikePlay() {
         val args = InstrumentationRegistry.getArguments()
         val seconds = (args.getString("seconds") ?: "120").toInt().also { require(it in 30..1800) }
