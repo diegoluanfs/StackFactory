@@ -185,6 +185,32 @@ AVD, o identificador, a presença da main, o fim do arquivo e registra SHA-256.
 Os arquivos não equivalem por si só a um ANR oficial; são evidência do
 bloqueio observado. Se o processo/AVD inteiro parar, a captura pode falhar.
 
+**Correção do bloqueio de renderização (24/12/2026):** as duas pilhas da
+execução `81f7d05086694991` registraram a main aguardando
+`SurfaceView.performSurfaceTransaction` durante a remoção do tabuleiro,
+enquanto `StackFactory-Board` estava preso em `Surface.nativeLockCanvas`.
+A arquitetura agora usa uma View comum e o Canvas fornecido pelo Android.
+O worker rasteriza bitmaps em resolução limitada, publica somente o quadro
+mais recente e nunca acessa uma Surface ou o Canvas da View. A main desenha
+o quadro e confirma a geração no RenderExchange. Desmontar/fallback cancela
+a geração sem esperar pelo worker; imagens já publicadas não são recicladas
+ou alteradas debaixo do HWUI.
+
+Em modo isolado, antes da partida, o gate executa teste de desmontagem com
+worker propositalmente bloqueado, 12 desmontagens/remontagens, teste físico
+de movimento/pausa/toque e dois testes de raster (pixels e propriedade de
+bitmaps). A homologação completa inclui as classes de renderização. Se o
+teste emitir um diagnóstico de tela inválida ou ficar 90s sem sinal
+`SF_AUTO`, termina a espera, coleta os arquivos e para somente o app do
+AVD dedicado verificado antes de restaurar a rede. Uma amostra de bloqueio
+de 10s ou mais também impede aprovação mesmo se o teste se recuperar.
+
+O orçamento de pixels e a simulação continuam dedicados, mas o compositor
+agora usa a janela normal. Resultados antigos de FPS por camada SurfaceView
+e comparações com referência95 não são diretamente comparáveis; valide
+pixels, estabilidade e métricas de quadro da janela na nova arquitetura
+antes de afirmar ganhos de desempenho.
+
 Antes de qualquer duração, o gate comprova a sonda em um teste controlado
 curto (sem partida, sem entrada e sem prolongar deliberadamente até um ANR).
 Ele recupera a pilha real da main aguardando um latch. APK de testes antigo

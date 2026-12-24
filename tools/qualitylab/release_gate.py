@@ -27,6 +27,38 @@ PREFIX = PACKAGE + '.'
 RUNNER = PACKAGE + '.test/androidx.test.runner.AndroidJUnitRunner'
 CAPTURES = ('01-login', '02-menu', '03-gameplay', '04-pause')
 MAX_PNG = 20 * 1024 * 1024
+RENDERER_CHECKS = (
+    ('DedicatedSurfaceTest','detachNeverWaitsForRasterWorker'),
+    ('DedicatedSurfaceTest','repeatedDetachAndRemountRejectsRetiredFrames'),
+    ('DedicatedSurfaceTest','hybridSurfaceMovesPausesAndReceivesPhysicalTap'),
+    ('DedicatedRasterTest','sharedPictureSurvivesNextSceneAndWorkerCloseWithoutMutation'),
+    ('DedicatedRasterTest','cachedFramePreservesGeometryAndMetalAcrossMoves'),
+)
+
+
+class GameplaySignalFailure(RuntimeError):
+    pass
+
+
+class GameplaySignalWatchdog:
+    """A failed screen or 90s without any game evidence must not wait for the full soak."""
+    def __init__(self):
+        self.last_signal = 0.0
+        self.failed = False
+
+    def tick(self, elapsed, lines):
+        # run_logged also drains the last output in finally; never mask the first failure.
+        if self.failed:
+            return
+        for line in lines:
+            if line.startswith('SF_AUTO SCREEN_DIAGNOSTIC '):
+                self.failed=True
+                raise GameplaySignalFailure('Gameplay screen diagnostic reported failure; collecting evidence now')
+            if line.startswith('SF_AUTO '):
+                self.last_signal=elapsed
+        if elapsed-self.last_signal >= 90:
+            self.failed=True
+            raise GameplaySignalFailure('No gameplay evidence for 90s; collecting evidence now')
 
 
 def sha(data):
@@ -266,9 +298,13 @@ class Gate:
 
     def logged(self, args, path, timeout, title, cwd=None, goal=None):
         self.progress.job(title, goal)
+        watchdog=GameplaySignalWatchdog() if goal is not None else None
+        def tick(elapsed, lines):
+            self.progress.tick(elapsed,lines)
+            if watchdog is not None:
+                watchdog.tick(elapsed,lines)
         try:
-            return legacy.run_logged(args, path, cwd=cwd or self.root, timeout=timeout,
-                                     progress=self.progress.tick)
+            return legacy.run_logged(args, path, cwd=cwd or self.root, timeout=timeout, progress=tick)
         finally:
             if goal is None:
                 self.progress.end_job()
@@ -622,7 +658,9 @@ class Gate:
                     raise ValueError('Invalid/incomplete pre-ANR snapshot')
                 path=self.folder/(label+'-probe-'+name+'.txt')
                 path.write_bytes(data)
-                result['samples'][name]=dict(status='CAPTURED',evidence=path.name,sha256=sha(data))
+                stall=re.search(r'\bstallMs=(\d+)',raw.splitlines()[0])
+                result['samples'][name]=dict(status='CAPTURED',evidence=path.name,sha256=sha(data),
+                                             stall_ms=int(stall[1]) if stall else None)
             except subprocess.CalledProcessError:
                 result['samples'][name]=dict(status='NO_FILE_OR_UNAVAILABLE')
             except Exception as exc:
@@ -651,6 +689,15 @@ class Gate:
         probe_run=uuid.uuid4().hex[:16]
         try:
             self.probe_smoke(cls,label,probe_run)
+            # In the full gate, these are covered by the selected Android class tests.
+            # An isolated soak must prove the corrected renderer before spending 30 minutes.
+            if only_seconds is not None:
+                probe_run=None
+                for renderer_class,method in RENDERER_CHECKS:
+                    label=method
+                    self.instrument(PREFIX+'game.'+renderer_class,method,timeout=120)
+                    self.record_gameplay_check(label)
+                self.progress.notice('  Renderizador: ciclo de vida, pixels, toque e raster compartilhado validados.', 'ok')
             for method,via in round_trips:
                 label=method
                 probe_run=None
@@ -666,6 +713,8 @@ class Gate:
                     raise RuntimeError('Timed gameplay did not activate the pre-ANR probe')
                 legacy.verify_regression(log,seconds)
                 captured=self.collect_probe(label,probe_run)
+                if any((sample.get('stall_ms') or 0)>=10_000 for sample in captured['samples'].values()):
+                    raise GameplaySignalFailure('Pre-ANR probe observed at least 10s of unresponsiveness')
                 if any(sample.get('status')=='CAPTURED' for sample in captured['samples'].values()):
                     self.progress.notice('  ALERTA: sonda registrou lentidao da UI; confira o relatorio.', 'attention')
                 self.record_gameplay_check(label)
@@ -680,20 +729,40 @@ class Gate:
                 observed,re.I))
             progress=re.findall(r'SF_AUTO PROGRESS elapsed=(\d+)s',observed)
             self.summary['gameplay_failure'] = dict(
-                check=label, kind='ANDROID_ANR' if is_anr else 'INSTRUMENTATION_OR_COVERAGE_FAILED',
+                check=label, kind=('ANDROID_ANR' if is_anr else
+                                   'GAMEPLAY_SIGNAL_FAILED' if isinstance(exc,GameplaySignalFailure) else
+                                   'INSTRUMENTATION_OR_COVERAGE_FAILED'),
                 evidence=path.name if path.is_file() else None,
                 sha256=sha(raw) if raw else None,
                 last_reported_seconds=int(progress[-1]) if progress else None)
             self.progress.notice('  Capturando diagnosticos do Android antes de restaurar a rede.', 'attention')
             if probe_run is not None:
                 try:
-                    self.collect_probe(label,probe_run)
+                    captured=self.collect_probe(label,probe_run)
+                    if not is_anr and any((sample.get('stall_ms') or 0)>=10_000
+                                          for sample in captured.get('samples',{}).values()):
+                        self.summary['gameplay_failure']['kind']='UI_STALL_OBSERVED_DURING_RUN'
                 except Exception as diagnostic_error:
                     self.summary['probe_read_error'] = type(diagnostic_error).__name__
             try:
                 self.capture_gameplay_diagnostics(label)
             except Exception as diagnostic_error:
                 self.summary['gameplay_diagnostic_error'] = type(diagnostic_error).__name__
+            if label.startswith('gameplay-'):
+                # A killed host adb client need not terminate ActivityScenario on Android.
+                # Stop only this verified disposable AVD's target, after diagnostics, before
+                # restoring its network. Never clear app data or affect another device.
+                try:
+                    self.check_device('gameplay_cleanup_preflight')
+                    if self.avd_identity()!=self.avd_name:
+                        raise RuntimeError('AVD changed; no force-stop')
+                    self.offline()
+                    self.device('shell','am','force-stop',PACKAGE,timeout=15)
+                    self.summary['gameplay_cleanup']='FORCE_STOPPED'
+                except Exception as cleanup_error:
+                    self.summary['gameplay_cleanup']='UNAVAILABLE'
+                    self.summary['gameplay_cleanup_error']=type(cleanup_error).__name__
+                self.save()
             if is_anr:
                 raise RuntimeError(f'Android ANR: input sem resposta; confira {label}.log e diagnosticos.') from exc
             raise

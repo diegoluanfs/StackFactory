@@ -8,31 +8,45 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.Log
-import android.os.Build
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.viewinterop.AndroidView
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
 
-/** Software rasterization at bounded resolution, independent SurfaceFlinger layer.
- * Only two cached bitmap blits are issued per moving frame. No Compose draw invalidation.
+/** A published bitmap pair is read-only for its entire lifetime, including HWUI upload. */
+internal class BoardPicture(private val background: Bitmap, private val moving: Bitmap?) {
+    fun draw(canvas: Canvas, scene: BoardScene, x: Float, width: Int, height: Int,
+             paint: Paint, dst: RectF) {
+        val sx=width.toFloat()/scene.width; val sy=height.toFloat()/scene.height
+        dst.set(0f,0f,width.toFloat(),height.toFloat())
+        canvas.drawBitmap(background,null,dst,paint)
+        if (moving != null && scene.movingWidth>0f && scene.blockHeight>0f) {
+            val y=scene.movingY
+            dst.set(x*sx,y*sy,(x+scene.movingWidth)*sx,(y+scene.blockHeight)*sy)
+            canvas.drawBitmap(moving,null,dst,paint)
+        }
+    }
+}
+
+/** Bounded software rasterization. Shared pictures are immutable by ownership, not copied per frame.
+ * The worker prepares the geometry; the ordinary View draws two cached bitmap blits.
  */
-internal class BoardRaster(private val width: Int, private val height: Int, private val hardware: Boolean = false) : AutoCloseable {
+internal class BoardRaster(private val width: Int, private val height: Int, private val shared: Boolean = false) : AutoCloseable {
     private val towerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
+    private var picture: BoardPicture? = null
     private var staticBitmap: Bitmap? = null
     private var sprite: Bitmap? = null
     private var previous: BoardScene? = null
@@ -65,23 +79,27 @@ internal class BoardRaster(private val width: Int, private val height: Int, priv
         if (old === scene) return
         if (old != null && old.copy(epoch=scene.epoch,step=scene.step) == scene) { previous=scene; return }
         val sx = width.toFloat()/scene.width; val sy = height.toFloat()/scene.height
-        // Reuse board storage across score changes, clear it once per changed scene.
-        // Hardware draw commands may retain a bitmap reference after submit. Never mutate or
-        // manually recycle a previously submitted bitmap on that path.
-        val bg = (if (hardware) null else staticBitmap) ?: Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { staticBitmap=it }
-        val c = Canvas(bg)
-        c.drawColor(0xFF142238.toInt()); c.save(); c.scale(sx,sy)
-        for (i in visibleTowerIndices(scene.tower.size,scene.height.toFloat(),scene.blockHeight,scene.camera)) {
-            val b=scene.tower[i]; val y=scene.height-scene.blockHeight-i*scene.blockHeight+scene.camera
-            if (y+scene.blockHeight<0f || y>scene.height) continue
-            block(c,scene.width/2f+b.x-b.width/2f,y,b.width,scene.blockHeight,colors[i%colors.size],scene.density,false)
+        // Geometry-only changes can reuse the previous tower. Published bitmaps must never be
+        // mutated or recycled: HWUI may still retain them after onDraw returns.
+        if (old == null || old.width != scene.width || old.height != scene.height ||
+            old.camera != scene.camera || old.density != scene.density ||
+            old.blockHeight != scene.blockHeight || old.tower != scene.tower) {
+            val bg = (if (shared) null else staticBitmap)
+                ?: Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { staticBitmap=it }
+            val c = Canvas(bg)
+            c.drawColor(0xFF142238.toInt()); c.save(); c.scale(sx,sy)
+            for (i in visibleTowerIndices(scene.tower.size,scene.height.toFloat(),scene.blockHeight,scene.camera)) {
+                val b=scene.tower[i]; val y=scene.height-scene.blockHeight-i*scene.blockHeight+scene.camera
+                if (y+scene.blockHeight<0f || y>scene.height) continue
+                block(c,scene.width/2f+b.x-b.width/2f,y,b.width,scene.blockHeight,colors[i%colors.size],scene.density,false)
+            }
+            c.restore()
         }
-        c.restore()
         // Exact logical width is used for the destination even when the source rounds up.
         if (old == null || old.width != scene.width || old.height != scene.height || old.density != scene.density ||
             old.movingWidth != scene.movingWidth || old.blockHeight != scene.blockHeight ||
             old.tower.size%colors.size != scene.tower.size%colors.size) {
-            if (!hardware) sprite?.recycle(); sprite=null
+            if (!shared) sprite?.recycle(); sprite=null
             val sw=ceil(scene.movingWidth*sx).toInt().coerceIn(1,width)
             val sh=ceil(scene.blockHeight*sy).toInt().coerceIn(1,height)
             val b=Bitmap.createBitmap(sw,sh,Bitmap.Config.ARGB_8888); sprite=b
@@ -92,120 +110,176 @@ internal class BoardRaster(private val width: Int, private val height: Int, priv
             }
         }
         previous=scene
+        picture=BoardPicture(checkNotNull(staticBitmap),sprite)
     }
+
+    fun snapshot(): BoardPicture {
+        check(shared) { "Only read-only shared raster pictures may cross threads" }
+        return checkNotNull(picture)
+    }
+
     fun draw(canvas: Canvas, scene: BoardScene, x: Float) {
-        val sx=canvas.width.toFloat()/scene.width; val sy=canvas.height.toFloat()/scene.height
-        val background=checkNotNull(staticBitmap)
-        // Full opaque clear via the cached board. Never depend on previous buffer contents.
-        dst.set(0f,0f,canvas.width.toFloat(),canvas.height.toFloat())
-        canvas.drawBitmap(background,null,dst,bitmapPaint)
-        val moving=sprite
-        if (moving != null && scene.movingWidth>0f && scene.blockHeight>0f) {
-            val y=scene.movingY
-            dst.set(x*sx,y*sy,(x+scene.movingWidth)*sx,(y+scene.blockHeight)*sy)
-            canvas.drawBitmap(moving,null,dst,bitmapPaint)
-        }
+        checkNotNull(picture).draw(canvas,scene,x,canvas.width,canvas.height,bitmapPaint,dst)
     }
-    override fun close() { if (!hardware) { staticBitmap?.recycle(); sprite?.recycle() }; staticBitmap=null; sprite=null }
+
+    override fun close() {
+        if (!shared) { staticBitmap?.recycle(); sprite?.recycle() }
+        staticBitmap=null; sprite=null; picture=null; previous=null
+    }
 }
 
-private class DedicatedBoardView(context: Context, private val exchange: RenderExchange,
-                                 private val profile: HybridProfile,
-                                 private val failure: () -> Unit) : SurfaceView(context), SurfaceHolder.Callback {
-    private val surfaceGate = Any()
+/**
+ * No SurfaceView and no manual buffer acquisition. Android owns the window's render lifecycle.
+ * Each attachment owns an independent generation and a latest-only mailbox. The worker never
+ * touches the View, its Canvas or a platform Surface. Detach and fallback never join a worker.
+ */
+internal class DedicatedBoardView(
+    context: Context, private val exchange: RenderExchange, private val profile: HybridProfile,
+    private val rasterFactory: (RasterSize) -> BoardRaster = { BoardRaster(it.width,it.height,shared=true) },
+    private val failure: () -> Unit
+) : View(context) {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-    private var target: RasterSize? = null
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val dst = RectF()
     var publishScene: (Int,Int) -> Unit = { _,_ -> }
-    @Volatile private var closed = false
-    @Volatile private var session: Session? = null
-    private inner class Session(val token: Long, val rasterWidth: Int, val rasterHeight: Int) {
+    // Lifecycle, displayed frame and counters are exclusively owned by the UI thread.
+    private var closed = false
+    private var session: Session? = null
+
+    private data class Frame(val request: RenderExchange.Request, val picture: BoardPicture, val preparedAt: Long)
+    private inner class Session(val token: Long, val size: RasterSize) {
         @Volatile var running = true
+        val pending = AtomicReference<Frame?>(null)
+        val redrawQueued = AtomicBoolean(false)
+        var displayed: Frame? = null
+        var posted=0L; var rejected=0L
+        var since=System.nanoTime(); var sumNs=0L; var maxNs=0L
         val thread = Thread({ render(this) },"StackFactory-Board")
     }
+
     init {
-        isClickable=false; isFocusable=false; importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        holder.setFormat(PixelFormat.OPAQUE)
-        holder.addCallback(this)
+        isClickable=false; isFocusable=false
+        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        setWillNotDraw(false)
     }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refresh(width,height)
+    }
+
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
-        if (w<=0 || h<=0 || closed) return
-        val size=RasterSize.fit(w,h,profile.pixels)
-        if (target != size) { target=size; holder.setFixedSize(size.width,size.height) }
-        publishScene(w,h)
+        refresh(w,h)
     }
-    override fun surfaceCreated(holder: SurfaceHolder) = Unit // Wait for actual buffer dimensions.
-    override fun surfaceChanged(holder: SurfaceHolder,format: Int,width: Int,height: Int) {
-        if (closed || width<=0 || height<=0) return
-        // A first callback may report the window size before setFixedSize completes.
-        if (target?.let { it.width != width || it.height != height } != false) return
+
+    private fun refresh(w: Int,h: Int) {
+        if (closed || !isAttachedToWindow || w<=0 || h<=0) {
+            stopSession()
+            return
+        }
+        // Publish logical geometry first; the worker must not use the previous view size.
+        val size=RasterSize.fit(w,h,profile.pixels)
         val old=session
-        if (old!=null && old.running && old.rasterWidth==width && old.rasterHeight==height) return
+        if (old!=null && old.running && old.size==size) {
+            publishScene(w,h)
+            return
+        }
         stopSession()
-        val s=Session(exchange.beginSurface(System.nanoTime()),width,height)
+        publishScene(w,h)
+        val s=Session(exchange.beginSurface(System.nanoTime()),size)
         session=s
-        if(debug) Log.i("SF_ENGINE","SURFACE token=${s.token} width=$width height=$height pixels=${width.toLong()*height} profile=$profile")
+        if(debug) Log.i("SF_ENGINE","SURFACE token=${s.token} width=${size.width} height=${size.height} pixels=${size.pixels} profile=$profile backend=VIEW")
         s.thread.start()
     }
-    override fun surfaceDestroyed(holder: SurfaceHolder) { stopSession() }
-    private fun stopSession() {
-        // Only lifecycle transitions wait on an in-flight buffer; regular input/scene updates never do.
-        // No old worker can access this holder after the gate has been acquired and session cleared.
-        val old = synchronized(surfaceGate) {
-            val s=session ?: return
-            s.running=false; session=null; exchange.endSurface(s.token); s
-        }
-        old.thread.interrupt() // wake a mailbox wait; raster resources are owned/released by the worker
+
+    override fun onDetachedFromWindow() {
+        stopSession()
+        super.onDetachedFromWindow()
     }
-    fun release() { closed=true; holder.removeCallback(this); stopSession() }
+
+    private fun stopSession() {
+        val s=session ?: return
+        session=null
+        s.running=false
+        s.pending.set(null)
+        s.displayed=null
+        exchange.endSurface(s.token) // only the exchange's short, pure state lock
+        s.thread.interrupt() // never wait on the UI thread, even if raster preparation is stalled
+    }
+
+    fun release() {
+        closed=true
+        publishScene={ _,_ -> }
+        stopSession()
+    }
+
     private fun fail(s: Session, message: String) {
         if(debug) Log.w("SF_ENGINE","FAIL token=${s.token} $message")
-        // Real buffer failures retain the last submitted pose for the fallback.
         mainHandler.post { if(!closed && session===s) failure() }
     }
+
+    private fun requestDraw(s: Session) {
+        if (!s.redrawQueued.compareAndSet(false,true)) return
+        mainHandler.post {
+            if (!closed && session===s && s.running && isAttachedToWindow) postInvalidateOnAnimation()
+            else s.redrawQueued.set(false)
+        }
+    }
+
     private fun render(s: Session) {
-        val raster=BoardRaster(s.rasterWidth,s.rasterHeight,profile.hardware)
-        var revision=-1L; var consecutiveFailures=0; var posted=0L; var rejected=0L
-        var since=System.nanoTime(); var sumNs=0L; var maxNs=0L
+        var raster: BoardRaster? = null
+        var revision=-1L
         try {
+            if (!s.running) return
+            val owned=rasterFactory(s.size)
+            raster=owned
             while(s.running) {
                 val request=exchange.next(s.token,revision) ?: break
                 val started=System.nanoTime()
-                raster.prepare(request.scene) // no SurfaceHolder lock during expensive raster generation
-                val ok=synchronized(surfaceGate) {
-                    if(!s.running || session!==s || !exchange.isCurrent(request)) false
-                    else {
-                        // One fixed producer and pixel budget per board lifetime.
-                        // No pressure-driven SurfaceView replacement during play.
-                        val canvas=if (profile.hardware && Build.VERSION.SDK_INT >= 26)
-                            holder.lockHardwareCanvas() else holder.lockCanvas()
-                        if(canvas==null) false else {
-                            try { raster.draw(canvas,request.scene,request.x) }
-                            finally { holder.unlockCanvasAndPost(canvas) }
-                            true
-                        }
-                    }
-                }
-                if(ok) {
-                    revision=request.revision; consecutiveFailures=0
-                    val now=System.nanoTime(); val took=now-started
-                    if(exchange.posted(request,now)) {
-                        posted++; sumNs+=took; maxNs=maxOf(maxNs,took)
-                    } else rejected++
-                    if(debug && now-since>=2_000_000_000L) {
-                        Log.i("SF_ENGINE","SUBMIT token=${s.token} frames=$posted rejected=$rejected spanNs=${now-since} avgNs=${if(posted>0)sumNs/posted else 0} maxNs=$maxNs")
-                        posted=0; rejected=0; sumNs=0; maxNs=0; since=now
-                    }
-                } else if(s.running && exchange.isCurrent(request)) {
-                    if(++consecutiveFailures>=3) { fail(s,"buffer_unavailable"); break }
-                    Thread.sleep(30) // no hot spin on failed acquisition
-                } else { revision=request.revision }
+                owned.prepare(request.scene)
+                revision=request.revision
+                if (!s.running || !exchange.isCurrent(request)) continue
+                // One frame slot per generation. A slow display coalesces rather than queues.
+                s.pending.set(Frame(request,owned.snapshot(),started))
+                if(s.running) requestDraw(s)
             }
         } catch (_: InterruptedException) { if(s.running) fail(s,"unexpected_interrupt") }
         catch(e: RuntimeException) { if(s.running) fail(s,e.javaClass.simpleName) }
         catch(_: OutOfMemoryError) { if(s.running) fail(s,"raster_allocation") }
-        finally { raster.close() }
+        finally {
+            s.pending.set(null)
+            raster?.close()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val s=session ?: return
+        // Clear before draining so a concurrently published frame always gets an invalidation.
+        s.redrawQueued.set(false)
+        val pending=s.pending.getAndSet(null)
+        val current=pending?.takeIf { exchange.isCurrent(it.request) }
+        val frame=current ?: s.displayed ?: return
+        try {
+            frame.picture.draw(canvas,frame.request.scene,frame.request.x,width,height,bitmapPaint,dst)
+            // Acknowledge only a current frame drawn into the View's Canvas, not a worker-produced
+            // frame. This remains a submission/recording acknowledgement, not a present fence.
+            if (current!=null) {
+                s.displayed=current
+                val now=System.nanoTime()
+                val took=now-current.preparedAt
+                if(exchange.posted(current.request,now)) {
+                    s.posted++; s.sumNs+=took; s.maxNs=maxOf(s.maxNs,took)
+                } else s.rejected++
+                if(debug && now-s.since>=2_000_000_000L) {
+                    Log.i("SF_ENGINE","SUBMIT token=${s.token} frames=${s.posted} rejected=${s.rejected} spanNs=${now-s.since} avgNs=${if(s.posted>0)s.sumNs/s.posted else 0} maxNs=${s.maxNs}")
+                    s.posted=0; s.rejected=0; s.sumNs=0; s.maxNs=0; s.since=now
+                }
+            }
+        } catch(e: RuntimeException) { fail(s,e.javaClass.simpleName) }
+        catch(_: OutOfMemoryError) { fail(s,"view_draw_allocation") }
     }
 }
 
@@ -220,8 +294,8 @@ internal fun DedicatedBoard(exchange: RenderExchange, epoch: Int, tower: List<To
     val latestFailure = androidx.compose.runtime.rememberUpdatedState(onFailure)
     val context = LocalContext.current
     val lowRam = remember(context) { (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true }
-    // RC stability: choose a bounded CPU buffer once, before creating the board.
-    // Submission pressure must not destroy or replace a healthy surface mid-game.
+    // Preserve the profile's raster pixel budget; the View uses Android's normal window Canvas.
+    // No pressure-driven replacement during play.
     val selected = remember(exchange, reference95, lowRam) {
         HybridProfile.releaseInitial(lowRam, reference95)
     }

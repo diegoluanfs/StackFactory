@@ -476,14 +476,63 @@ class GameplayDiagnosticsTests(unittest.TestCase):
     def test_anr_is_failure_and_capture_does_not_mask_it(self):
         (self.gate.folder/'gameplay-1800s.log').write_text(
             'INSTRUMENTATION_RESULT: longMsg=Input dispatching timed out\nINSTRUMENTATION_CODE: 0')
-        self.gate.instrument=Mock(side_effect=RuntimeError('Instrumentation did not prove 1/1 passed'))
+        def instrument(cls,method,*args,**kwargs):
+            if method=='automatedHumanLikePlay':
+                raise RuntimeError('Instrumentation did not prove 1/1 passed')
+            (self.gate.folder/(method+'.log')).write_text('verified renderer test')
+        self.gate.instrument=Mock(side_effect=instrument)
         self.gate.probe_smoke=Mock()
         self.gate.collect_probe=Mock(return_value={'samples':{}})
         self.gate.capture_gameplay_diagnostics=Mock(side_effect=OSError('cannot write'))
+        self.gate.device=Mock()
         with self.assertRaisesRegex(RuntimeError,'Android ANR'):
             self.gate.regression(False,only_seconds=1800)
-        self.assertEqual(self.gate.summary.get('gameplay_checks',{}),{})
+        self.assertNotIn('gameplay-1800s',self.gate.summary.get('gameplay_checks',{}))
+        self.assertEqual(set(self.gate.summary['gameplay_checks']),{method for _,method in g.RENDERER_CHECKS})
+        self.gate.device.assert_called_once_with('shell','am','force-stop',g.PACKAGE,timeout=15)
         self.assertEqual(self.gate.summary['gameplay_diagnostic_error'],'OSError')
+
+    def test_renderer_failure_blocks_isolated_soak(self):
+        self.gate.probe_smoke=Mock()
+        self.gate.instrument=Mock(side_effect=RuntimeError('renderer failed'))
+        self.gate.capture_gameplay_diagnostics=Mock()
+        with self.assertRaisesRegex(RuntimeError,'renderer failed'):
+            self.gate.regression(False,only_seconds=1800)
+        self.assertEqual(self.gate.summary['gameplay_failure']['check'],g.RENDERER_CHECKS[0][1])
+        self.assertEqual(self.gate.instrument.call_count,1)
+
+    def test_recovered_long_probe_stall_cannot_approve_gameplay(self):
+        def instrument(cls,method,extra=(),**kwargs):
+            label=kwargs.get('label',method)
+            (self.gate.folder/(label+'.log')).write_text('evidence')
+            if extra:
+                return 'SF_AUTO ANR_PROBE_READY run='+extra[extra.index('sfAnrRun')+1]
+            return 'verified'
+        self.gate.instrument=Mock(side_effect=instrument)
+        self.gate.probe_smoke=Mock()
+        self.gate.collect_probe=Mock(return_value={'samples':{'latest':{'status':'CAPTURED','stall_ms':12000}}})
+        self.gate.capture_gameplay_diagnostics=Mock()
+        self.gate.device=Mock()
+        with patch.object(v,'verify_regression'),self.assertRaisesRegex(g.GameplaySignalFailure,'10s'):
+            self.gate.regression(False,only_seconds=120)
+        self.assertNotIn('gameplay-120s',self.gate.summary['gameplay_checks'])
+        self.assertEqual(self.gate.summary['gameplay_failure']['kind'],'UI_STALL_OBSERVED_DURING_RUN')
+
+    def test_watchdog_reacts_immediately_to_screen_failure(self):
+        watchdog=g.GameplaySignalWatchdog()
+        watchdog.tick(100,['SF_AUTO PROGRESS elapsed=100s'])
+        with self.assertRaisesRegex(g.GameplaySignalFailure,'screen diagnostic'):
+            watchdog.tick(101,['SF_AUTO SCREEN_DIAGNOSTIC reason=blocked_during_gameplay'])
+        watchdog.tick(102,[])  # final drain cannot mask the original exception
+
+    def test_watchdog_reacts_to_missing_signal_but_not_healthy_workload(self):
+        watchdog=g.GameplaySignalWatchdog()
+        for now in range(0,1800,15):
+            watchdog.tick(now,['SF_AUTO PROGRESS elapsed='+str(now)+'s'])
+            watchdog.tick(now+14,[])
+        watchdog.tick(1874,[])
+        with self.assertRaisesRegex(g.GameplaySignalFailure,'90s'):
+            watchdog.tick(1875,[])
 
     def test_regression_records_only_verified_checks(self):
         def instrument(cls,method,extra=(),**kwargs):

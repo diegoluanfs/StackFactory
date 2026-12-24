@@ -147,7 +147,7 @@ try {
         $prefix = 'com.diegoluan.stackfactory.'
         Run-Step '09-device-preflight' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + $prefix + 'ComplianceDevicePreflightTest'))
         Assert-OfflineEmulator
-        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.GameTechniqueUiTest','game.GameExitUiTest','AppVersionUiTest') | ForEach-Object { $prefix + $_ }
+        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.DedicatedRasterTest','game.GameTechniqueUiTest','game.GameExitUiTest','AppVersionUiTest') | ForEach-Object { $prefix + $_ }
         Run-Step '10-device-regression' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + ($classes -join ',')))
     }
     $finalHead = (& git rev-parse HEAD).Trim()
