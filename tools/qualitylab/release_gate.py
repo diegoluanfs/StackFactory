@@ -599,22 +599,75 @@ class Gate:
                 result[name] = {'status':'UNAVAILABLE','error_type':type(exc).__name__}
         self.save()
 
+    def collect_probe(self, label, run):
+        """Read only this test's private pre-ANR samples from the verified AVD."""
+        if not re.fullmatch(r'[a-f0-9]{16}',run):
+            raise ValueError('Invalid ANR probe run')
+        result = self.summary.setdefault('gameplay_probe',{})[label] = dict(run=run,samples={})
+        try:
+            self.check_device('probe_read_preflight')
+            if self.avd_identity() != self.avd_name:
+                raise RuntimeError('AVD changed; probe not collected')
+        except Exception as exc:
+            result['availability'] = type(exc).__name__
+            self.save()
+            return result
+        for name in ('first','latest'):
+            try:
+                raw=self.device('shell','run-as',PACKAGE,'cat',
+                                f'files/qualitylab-anr/{run}/{name}.txt',timeout=10)
+                data=raw.encode('utf-8')
+                if (len(data)>256*1024 or not raw.startswith(f'SF_ANR_PROBE run={run} ')
+                        or 'thread=main state=' not in raw or not raw.endswith('SF_ANR_PROBE_END')):
+                    raise ValueError('Invalid/incomplete pre-ANR snapshot')
+                path=self.folder/(label+'-probe-'+name+'.txt')
+                path.write_bytes(data)
+                result['samples'][name]=dict(status='CAPTURED',evidence=path.name,sha256=sha(data))
+            except subprocess.CalledProcessError:
+                result['samples'][name]=dict(status='NO_FILE_OR_UNAVAILABLE')
+            except Exception as exc:
+                result['samples'][name]=dict(status='UNAVAILABLE',error_type=type(exc).__name__)
+        self.save()
+        return result
+
+    def probe_smoke(self, cls, label, run):
+        log=self.instrument(cls,'responsivenessProbeSmoke',('-e','sfAnrRun',run),timeout=90,label=label)
+        if f'SF_AUTO ANR_PROBE_SMOKE_OK run={run}' not in log.splitlines():
+            raise RuntimeError('Pre-ANR probe smoke marker missing; rebuild the instrumentation APK')
+        captured=self.collect_probe(label,run)
+        sample=captured['samples'].get('first',{})
+        if sample.get('status')!='CAPTURED':
+            raise RuntimeError('Pre-ANR probe smoke stack not recovered; no long test started')
+        if 'CountDownLatch' not in (self.folder/sample['evidence']).read_text(encoding='utf-8'):
+            raise RuntimeError('Probe smoke did not recover the controlled main-thread stack')
+        self.progress.notice('  Sonda ANR validada: pilha real da thread principal recuperada.', 'ok')
+
     def regression(self, extended, only_seconds=None):
         self.offline()
         cls=PREFIX+'QualityGameplayTest'
         round_trips=[] if only_seconds is not None else [('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')]
         durations=(only_seconds,) if only_seconds is not None else ((120,600,1800) if extended else (120,))
-        label='gameplay'
+        label='responsiveness-probe-smoke'
+        probe_run=uuid.uuid4().hex[:16]
         try:
+            self.probe_smoke(cls,label,probe_run)
             for method,via in round_trips:
                 label=method
+                probe_run=None
                 legacy.verify_round_trip(self.instrument(cls,method,timeout=240),via)
                 self.record_gameplay_check(label)
             for seconds in durations:
                 label=f'gameplay-{seconds}s'
-                log=self.instrument(cls,'automatedHumanLikePlay',('-e','seconds',str(seconds),'-e','seed','42'),
+                probe_run=uuid.uuid4().hex[:16]
+                log=self.instrument(cls,'automatedHumanLikePlay',
+                                    ('-e','seconds',str(seconds),'-e','seed','42','-e','sfAnrRun',probe_run),
                                     timeout=seconds+180,label=label,goal=seconds)
+                if f'SF_AUTO ANR_PROBE_READY run={probe_run}' not in log.splitlines():
+                    raise RuntimeError('Timed gameplay did not activate the pre-ANR probe')
                 legacy.verify_regression(log,seconds)
+                captured=self.collect_probe(label,probe_run)
+                if any(sample.get('status')=='CAPTURED' for sample in captured['samples'].values()):
+                    self.progress.notice('  ALERTA: sonda registrou lentidao da UI; confira o relatorio.', 'attention')
                 self.record_gameplay_check(label)
                 self.progress.end_job(verified_goal=seconds)
                 self.progress.notice(f'  OK | partida de {duration(seconds)} validada', 'ok')
@@ -632,6 +685,11 @@ class Gate:
                 sha256=sha(raw) if raw else None,
                 last_reported_seconds=int(progress[-1]) if progress else None)
             self.progress.notice('  Capturando diagnosticos do Android antes de restaurar a rede.', 'attention')
+            if probe_run is not None:
+                try:
+                    self.collect_probe(label,probe_run)
+                except Exception as diagnostic_error:
+                    self.summary['probe_read_error'] = type(diagnostic_error).__name__
             try:
                 self.capture_gameplay_diagnostics(label)
             except Exception as diagnostic_error:

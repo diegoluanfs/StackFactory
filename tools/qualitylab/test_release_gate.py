@@ -406,6 +406,48 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         self.gate.avd_identity=Mock(return_value='Pixel_9')
         self.gate.check_device=Mock()
 
+    def test_collect_probe_accepts_only_complete_current_run(self):
+        run='a'*16
+        current=f'SF_ANR_PROBE run={run} pid=1 stallMs=2020\nthread=main state=BLOCKED\nSF_ANR_PROBE_END'
+        self.gate.device=Mock(side_effect=[current,current.replace(run,'b'*16)])
+        result=self.gate.collect_probe('gameplay-1800s',run)
+        sample=result['samples']['first']
+        self.assertEqual(sample['status'],'CAPTURED')
+        self.assertEqual((self.gate.folder/sample['evidence']).read_text(),current)
+        self.assertEqual(result['samples']['latest']['status'],'UNAVAILABLE')
+        self.assertIn(f'files/qualitylab-anr/{run}/first.txt',self.gate.device.call_args_list[0].args)
+
+    def test_collect_probe_rejects_replaced_avd_and_invalid_run(self):
+        self.gate.avd_identity.return_value='other'
+        self.gate.device=Mock()
+        result=self.gate.collect_probe('gameplay-1800s','a'*16)
+        self.assertEqual(result['availability'],'RuntimeError')
+        with self.assertRaises(ValueError):
+            self.gate.collect_probe('gameplay-1800s','../other')
+        self.gate.device.assert_not_called()
+
+    def test_probe_smoke_requires_persisted_real_stack(self):
+        run='a'*16
+        label='responsiveness-probe-smoke'
+        self.gate.instrument=Mock(return_value=f'SF_AUTO ANR_PROBE_SMOKE_OK run={run}')
+        self.gate.collect_probe=Mock(return_value={'samples':{}})
+        with self.assertRaisesRegex(RuntimeError,'no long test started'):
+            self.gate.probe_smoke('Test',label,run)
+        sample='smoke-probe-first.txt'
+        (self.gate.folder/sample).write_text('thread=main state=WAITING\nCountDownLatch.await')
+        self.gate.collect_probe.return_value={'samples':{'first':{'status':'CAPTURED','evidence':sample}}}
+        self.gate.probe_smoke('Test',label,run)
+
+    def test_failed_probe_smoke_does_not_begin_long_workload(self):
+        self.gate.probe_smoke=Mock(side_effect=RuntimeError('smoke failed'))
+        self.gate.instrument=Mock()
+        self.gate.collect_probe=Mock()
+        self.gate.capture_gameplay_diagnostics=Mock()
+        with self.assertRaisesRegex(RuntimeError,'smoke failed'):
+            self.gate.regression(False,only_seconds=1800)
+        self.gate.instrument.assert_not_called()
+        self.assertEqual(self.gate.summary['gameplay_failure']['check'],'responsiveness-probe-smoke')
+
     def test_anr_capture_filters_unrelated_dropbox_and_events(self):
         self.gate.device=Mock(side_effect=[
             'Subject: ANR in '+g.PACKAGE,
@@ -435,6 +477,8 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         (self.gate.folder/'gameplay-1800s.log').write_text(
             'INSTRUMENTATION_RESULT: longMsg=Input dispatching timed out\nINSTRUMENTATION_CODE: 0')
         self.gate.instrument=Mock(side_effect=RuntimeError('Instrumentation did not prove 1/1 passed'))
+        self.gate.probe_smoke=Mock()
+        self.gate.collect_probe=Mock(return_value={'samples':{}})
         self.gate.capture_gameplay_diagnostics=Mock(side_effect=OSError('cannot write'))
         with self.assertRaisesRegex(RuntimeError,'Android ANR'):
             self.gate.regression(False,only_seconds=1800)
@@ -442,15 +486,17 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         self.assertEqual(self.gate.summary['gameplay_diagnostic_error'],'OSError')
 
     def test_regression_records_only_verified_checks(self):
-        def instrument(cls,method,**kwargs):
+        def instrument(cls,method,extra=(),**kwargs):
             label=kwargs.get('label',method)
             (self.gate.folder/(label+'.log')).write_text('mock verified evidence')
             if label=='gameplay-1800s':
                 raise RuntimeError('unverified')
+            if extra:
+                return 'SF_AUTO ANR_PROBE_READY run='+extra[extra.index('sfAnrRun')+1]
             return 'mock'
-        def actual_instrument(cls,method,*args,**kwargs):
-            return instrument(cls,method,**kwargs)
-        self.gate.instrument=Mock(side_effect=actual_instrument)
+        self.gate.instrument=Mock(side_effect=instrument)
+        self.gate.probe_smoke=Mock()
+        self.gate.collect_probe=Mock(return_value={'samples':{}})
         self.gate.capture_gameplay_diagnostics=Mock()
         with patch.object(v,'verify_round_trip'),patch.object(v,'verify_regression'),self.assertRaisesRegex(RuntimeError,'unverified'):
             self.gate.regression(True)

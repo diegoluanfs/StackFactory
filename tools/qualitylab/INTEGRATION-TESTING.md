@@ -175,8 +175,28 @@ log de pausa/partida que efetivamente passou. Em falha, tenta coletar o
 último ANR, eventos `am_anr` e registros `data_app_anr` do StackFactory
 sem reiniciar ou alterar o AVD, antes da restauração da rede.
 
+**Sonda pré-ANR (APK de instrumentação, nunca release):** cada partida recebe
+um identificador de execução e um heartbeat da fila principal. Se a UI não
+responde por 2s, uma thread independente salva as pilhas Java da main, do
+teste e dos workers do jogo em dois arquivos privados e limitados (primeira
+amostra da espera mais recente e última amostra repetida). Nenhuma ação de
+recuperação ou alteração do motor é aplicada. A coleta do host verifica o
+AVD, o identificador, a presença da main, o fim do arquivo e registra SHA-256.
+Os arquivos não equivalem por si só a um ANR oficial; são evidência do
+bloqueio observado. Se o processo/AVD inteiro parar, a captura pode falhar.
+
+Antes de qualquer duração, o gate comprova a sonda em um teste controlado
+curto (sem partida, sem entrada e sem prolongar deliberadamente até um ANR).
+Ele recupera a pilha real da main aguardando um latch. APK de testes antigo
+ou captura indisponível interrompe o gate antes da partida longa. Compile
+os dois APKs no mesmo checkout após atualizar o código:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+```
+
 Para repetir **somente** uma partida em AVD descartável com os APKs debug
-existentes, sem build, Firebase ou anúncios:
+existentes, sem build adicional, Firebase ou anúncios:
 
 ```powershell
 py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --soak-only 1800

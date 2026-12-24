@@ -263,6 +263,37 @@ class QualityGameplayTest {
         }
     }
 
+    /** Prove the diagnostic can save the actual main-thread stack before a soak. */
+    @Test fun responsivenessProbeSmoke() {
+        requireOffline()
+        check(shell("getprop ro.kernel.qemu").trim() == "1")
+        val requested = InstrumentationRegistry.getArguments().getString("sfAnrRun")
+        org.junit.Assume.assumeTrue("Explicit probe run required", requested != null)
+        val run = requireNotNull(requested)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        UiResponsivenessProbe(inst.targetContext, run, thresholdMs = 300, intervalMs = 75).use { probe ->
+            check(handler.post {
+                entered.countDown()
+                release.await(3, java.util.concurrent.TimeUnit.SECONDS)
+            })
+            try {
+                check(entered.await(2, java.util.concurrent.TimeUnit.SECONDS)) { "Probe smoke main callback unavailable" }
+                val evidence = probe.evidenceFile("first")
+                val deadline = now() + 2_500L
+                while (!evidence.isFile && now() < deadline) SystemClock.sleep(50)
+                check(evidence.isFile) { "Probe smoke did not persist a main-thread stack" }
+                val content = evidence.readText()
+                check(content.contains("thread=main state=") && content.contains("CountDownLatch") &&
+                    content.contains("SF_ANR_PROBE_END")) { "Probe smoke did not observe the controlled main-thread wait" }
+                status("ANR_PROBE_SMOKE_OK run=$run")
+            } finally {
+                release.countDown()
+            }
+        }
+    }
+
     @Test fun automatedHumanLikePlay() {
         val args = InstrumentationRegistry.getArguments()
         val seconds = (args.getString("seconds") ?: "120").toInt().also { require(it in 30..1800) }
@@ -272,6 +303,17 @@ class QualityGameplayTest {
         check(shell("getprop ro.kernel.qemu").trim() == "1") { "Only a dedicated emulator is allowed." }
         configureViewIds()
         status("START seconds=$seconds seed=$seed")
+        val probeRun = args.getString("sfAnrRun")
+        val probe = probeRun?.let { UiResponsivenessProbe(inst.targetContext, it) }
+        try {
+            if (probeRun != null) status("ANR_PROBE_READY run=$probeRun")
+            playTimed(seconds, rng)
+        } finally {
+            probe?.close()
+        }
+    }
+
+    private fun playTimed(seconds: Int, rng: Random) {
         ActivityScenario.launch(GameplayLabActivity::class.java).use {
             waitMenu(rng)
             shell("dumpsys gfxinfo $pkg reset")
