@@ -78,6 +78,29 @@ for concedido. Não interaja com anúncio que não esteja seguramente em modo
 teste. Ausência de fill, callback, consentimento, ou fechamento dentro
 dos limites é falha de homologação, não aprovação.
 
+### Diagnóstico independente do rewarded (sem repetir 40/75/100)
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\TESTAR-PREMIACOES.ps1 -Serial emulator-5554 -AdMobTest -AdsOnly
+
+Este modo aceita a carteira local já existente **somente no AVD descartável
+sem conta Firebase**. Não limpa dados, não repete as metas e primeiro espera
+o gerenciador real da Activity confirmar o carregamento do criativo oficial
+de demonstração. Depois começa uma partida curta, perde vidas pela física
+normal e exige exatamente um callback de exibição, impressão de teste,
+recompensa e fechamento; confirma volta ao tabuleiro com uma vida e
+o mesmo saldo/extrato. A partida curta deve terminar abaixo de 40 pontos.
+Se o criativo de teste indicar que o prêmio foi concluído e não fechar
+automaticamente, feche-o manualmente sem clicar no conteúdo do anúncio.
+
+A saída `AD_STATE` distingue inicialização do SDK, solicitação, tentativa
+de carga e código da última falha. `AD_DIAGNOSTIC` e `AD_LOG` são enviados
+em falhas. A aprovação usa o estado/contadores somente-leitura do gerenciador
+real, não apenas a presença de uma linha no Logcat. Não há alteração nas
+políticas de consentimento, IDs ativos, regras do jogo ou créditos.
+`ADS_ONLY_PASS` é evidência independente de anúncio demo, não de produção.
+O teste completo continua a exigir todos os marcos e `REVIVE_OK` em modo
+online; `ECONOMY_PASS` marca o término dos checkpoints econômicos.
+
 ## Regras verificadas
 
 | Pontos | Selo | Crédito incremental | Saldo acumulado |

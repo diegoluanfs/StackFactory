@@ -24,6 +24,7 @@ import com.diegoluan.stackfactory.game.GameUiTags
 import com.diegoluan.stackfactory.game.MilestoneFrame
 import com.diegoluan.stackfactory.game.MilestoneLabObservation
 import com.diegoluan.stackfactory.lumis.LumisRepository
+import com.diegoluan.stackfactory.lumis.LumisSnapshot
 import com.diegoluan.stackfactory.telemetry.StackTelemetry
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.MobileAds
@@ -100,7 +101,7 @@ class MilestoneRewardE2eTest {
         }
     }
 
-    private fun preflight() {
+    private fun preflight(requireEmptyWallet: Boolean = true) {
         onlineAds = args.getString("adMobTestMode") == "true"
         check(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
         check(shell("getprop ro.kernel.qemu").trim() == "1") { "Never run on a physical phone" }
@@ -123,14 +124,16 @@ class MilestoneRewardE2eTest {
         check(!File(context.filesDir, "sape-mode.txt").exists()) { "Remove renderer override; use the normal production engine" }
         val initial = checkIn.current()
         day = initial.dayKey
-        check(initial.bestScoreToday == 0 && initial.consecutiveDays == 0 && initial.todayMedal == MedalTier.NONE) {
-            "Use a clean disposable AVD; the test does not erase existing progress"
-        }
-        LumisRepository(context, walletName).use {
-            val wallet = it.snapshot(day)
+        if (requireEmptyWallet) {
+            check(initial.bestScoreToday == 0 && initial.consecutiveDays == 0 && initial.todayMedal == MedalTier.NONE) {
+                "Use a clean disposable AVD; the test does not erase existing progress"
+            }
+            val wallet = walletSnapshot()
             check(wallet.balanceUnits == 0L && wallet.earnedTodayUnits == 0L && wallet.recentEvents.isEmpty()) {
                 "The local wallet must be empty before the test"
             }
+        } else {
+            check(onlineAds) { "Ads-only mode requires official demo ads" }
         }
         adMarker = "AD_SESSION_" + now()
         Log.i("SF_MILESTONE", adMarker)
@@ -307,6 +310,9 @@ class MilestoneRewardE2eTest {
         compose.onNodeWithTag("sf_wallet_close").performClick()
     }
 
+    private fun walletSnapshot(): LumisSnapshot =
+        LumisRepository(context, walletName).use { it.snapshot(day) }
+
     private fun adLogs(): String {
         val raw = shell("logcat -d -v brief --pid=" + android.os.Process.myPid() + " -s SF_MILESTONE:I StackFactoryAds:D *:S")
         check(raw.contains(adMarker)) { "Missing current ad session log marker" }
@@ -314,10 +320,11 @@ class MilestoneRewardE2eTest {
     }
 
     /** Miss intentionally through the ordinary game rules, only in the lab. */
-    private fun loseNaturally() {
+    private fun loseNaturally(maxScoreExclusive: Int? = null) {
         val deadline = now() + 120_000
         while (now() < deadline) {
             val f = frame() ?: error("Board disappeared")
+            check(maxScoreExclusive == null || f.score < maxScoreExclusive) { "Ads-only game exceeded safe score: ${f.score}" }
             if (f.finished) return
             if (f.skill) { selectSkill(false); continue }
             if (!f.active) {
@@ -338,31 +345,110 @@ class MilestoneRewardE2eTest {
         error("Did not reach game-over through real misses")
     }
 
-    private fun rewardedRevive() {
-        guard()
-        waitForExternal("AdMob official demo rewarded creative load", 150_000) {
-            adLogs().contains("rewarded | loaded")
-        }
-        loseNaturally()
-        val lostScore = checkNotNull(frame()).score
-        val before = adLogs().countEvent("earned")
-        val showsBefore = adLogs().countEvent("shown")
-        guard()
-        compose.onNode(hasText("REVIVER COM ANÚNCIO") and hasClickAction()).performClick()
-        waitForExternal("real rewarded test ad shown", 45_000) { adLogs().countEvent("shown") == showsBefore + 1 }
-        status("TEST_AD_SHOWN: do not click on the creative; close only after reward is earned; never interact with a live ad")
-        waitForExternal("SDK onUserEarnedReward callback", 150_000) { adLogs().countEvent("earned") == before + 1 }
-        status("TEST_AD_EARNED: close the test creative manually if the SDK does not dismiss it")
-        waitForUi("return to actual gameplay after rewarded ad dismissal", 120_000) {
-            frame()?.let { !it.finished && it.active && it.lives == 1 && it.score == lostScore } == true
-        }
-        assertEquals("Exactly one earned callback", before + 1, adLogs().countEvent("earned"))
-        verifyProgress(lostScore, replay = true)
-        status("REVIVE_OK scorePreserved=$lostScore lives=1 earnedCallbacks=1 walletUnchanged=true")
+    private fun logAdDiagnostics(activity: MilestoneLabActivity, stage: String) {
+        val state = runCatching { main { activity.demoAdSnapshot() } }.getOrNull()
+        status("AD_DIAGNOSTIC stage=$stage state=$state")
+        runCatching { adLogs() }.getOrNull()?.lineSequence()
+            ?.filter { it.contains("rewarded | ") }?.toList()?.takeLast(16)
+            ?.forEach { status("AD_LOG " + it.trim()) }
     }
 
-    private fun String.countEvent(action: String): Int = lineSequence().count {
-        it.substringAfter("rewarded | ", "").substringBefore(" ").trim() == action
+    // SDK initialization starts from a Compose effect. Pump its test clock
+    // until this exact Activity's real SDK manager reports a loaded demo ad.
+    private fun waitForDemoRewarded(activity: MilestoneLabActivity) {
+        guard()
+        status("AD_LOAD_WAIT: official demo unit only")
+        var last: DemoAdStartupSnapshot? = null
+        var nextPoll = 0L
+        try {
+            waitForUi("AdMob SDK and demo rewarded load", 180_000) {
+                if (now() < nextPoll) false else {
+                    nextPoll = now() + 400
+                    val state = main { activity.demoAdSnapshot() }
+                    if (state != last) {
+                        status("AD_STATE $state")
+                        last = state
+                    }
+                    state.adsReady && state.rewarded?.ready == true
+                }
+            }
+        } catch (failure: Throwable) {
+            logAdDiagnostics(activity, "load")
+            throw failure
+        }
+        status("AD_REWARDED_LOADED")
+    }
+
+    private fun rewardedRevive(
+        activity: MilestoneLabActivity, maxScoreExclusive: Int? = null
+    ) {
+        waitForDemoRewarded(activity)
+        loseNaturally(maxScoreExclusive)
+        val lostScore = checkNotNull(frame()).score
+        val walletBefore = walletSnapshot()
+        val progressBefore = checkIn.current()
+        val before = checkNotNull(main { activity.demoAdSnapshot().rewarded })
+        check(before.ready) { "Demo creative no longer loaded: $before" }
+        status("AD_GAME_OVER score=$lostScore balanceUnits=${walletBefore.balanceUnits}")
+        guard()
+        try {
+            compose.onNode(hasText("REVIVER COM ANÚNCIO") and hasClickAction())
+                .performSemanticsAction(SemanticsActions.OnClick) { click -> check(click()) }
+            waitForExternal("real rewarded test ad shown", 45_000) {
+                main { activity.demoAdSnapshot().rewarded?.shown } == before.shown + 1
+            }
+            status("TEST_AD_SHOWN: never click the creative; close only when the test creative indicates reward completion")
+            waitForExternal("SDK onUserEarnedReward callback", 150_000) {
+                main { activity.demoAdSnapshot().rewarded?.earnedCallbacks } == before.earnedCallbacks + 1
+            }
+            status("TEST_AD_EARNED: close the completed test creative manually if necessary")
+            waitForUi("return to actual gameplay after rewarded ad dismissal", 120_000) {
+                val ad = main { activity.demoAdSnapshot().rewarded }
+                ad?.dismissed == before.dismissed + 1 &&
+                    frame()?.let { !it.finished && it.active && it.lives == 1 && it.score == lostScore } == true
+            }
+            val after = checkNotNull(main { activity.demoAdSnapshot().rewarded })
+            assertEquals("Exactly one shown callback", before.shown + 1, after.shown)
+            assertEquals("Exactly one demo impression callback", before.impressions + 1, after.impressions)
+            assertEquals("Exactly one earned callback", before.earnedCallbacks + 1, after.earnedCallbacks)
+            assertEquals("Exactly one dismissed callback", before.dismissed + 1, after.dismissed)
+            assertEquals("Wallet unchanged by revive", walletBefore, walletSnapshot())
+            val progressAfter = checkIn.current()
+            assertEquals("Same test day", day, progressAfter.dayKey)
+            assertEquals("Daily best unchanged by revive", progressBefore.bestScoreToday, progressAfter.bestScoreToday)
+            assertEquals("Daily medal unchanged by revive", progressBefore.todayMedal, progressAfter.todayMedal)
+            assertEquals("Check-ins unchanged by revive", progressBefore.consecutiveDays, progressAfter.consecutiveDays)
+            guard()
+            status("REVIVE_OK scorePreserved=$lostScore lives=1 demoImpressions=1 earnedCallbacks=1 walletUnchanged=true")
+        } catch (failure: Throwable) {
+            logAdDiagnostics(activity, "show_or_revive")
+            throw failure
+        }
+    }
+
+    @Test fun rewardedAdOnly() {
+        assumeTrue("Opt-in lab: -e milestoneLab true", args.getString("milestoneLab") == "true")
+        preflight(requireEmptyWallet = false)
+        val initialWallet = walletSnapshot()
+        status("AD_ONLY_START balanceUnits=${initialWallet.balanceUnits} ledgerEntries=${initialWallet.recentEvents.size}")
+        main { MilestoneLabObservation.enabled = true }
+        try {
+            ActivityScenario.launch(MilestoneLabActivity::class.java).use { scenario ->
+                menu()
+                lateinit var activity: MilestoneLabActivity
+                scenario.onActivity { activity = it }
+                // Diagnose initialization/fill without playing any blocks.
+                waitForDemoRewarded(activity)
+                play()
+                rewardedRevive(activity, maxScoreExclusive = 40)
+                assertEquals("Ads-only must not credit Lumis", initialWallet, walletSnapshot())
+                exitToMenu()
+                assertEquals("Wallet persisted unchanged", initialWallet, walletSnapshot())
+                status("ADS_ONLY_PASS balanceUnits=${initialWallet.balanceUnits} ledgerEntries=${initialWallet.recentEvents.size}")
+            }
+        } finally {
+            main { MilestoneLabObservation.enabled = false }
+        }
     }
 
     @Test fun opensBoard() {
@@ -407,7 +493,12 @@ class MilestoneRewardE2eTest {
                     advanceTo(target)
                     verifyProgress(target, replay = true)
                 }
-                if (onlineAds) rewardedRevive()
+                status("ECONOMY_PASS balanceUnits=30 ledgerEntries=3")
+                if (onlineAds) {
+                    lateinit var activity: MilestoneLabActivity
+                    scenario.onActivity { activity = it }
+                    rewardedRevive(activity)
+                }
                 exitToMenu()
                 assertWalletUi()
                 verifyProgress(checkIn.current().bestScoreToday, replay = true)

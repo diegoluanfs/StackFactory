@@ -80,6 +80,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.diegoluan.stackfactory.ads.DemoRewardedSnapshot
 import com.diegoluan.stackfactory.ads.RewardedAdManager
 import com.diegoluan.stackfactory.ads.AdManager
 import com.diegoluan.stackfactory.ads.AdReleasePolicy
@@ -131,6 +132,12 @@ private inline fun optionalOperation(name: String, block: () -> Unit) {
     }
 }
 
+/** Main-thread, demo-only diagnostics. No SDK state is set by the lab. */
+internal data class DemoAdStartupSnapshot(
+    val startupReady: Boolean, val initializingSdk: Boolean, val sdkInitialized: Boolean,
+    val adsReady: Boolean, val rewarded: DemoRewardedSnapshot?
+)
+
 open class MainActivity : ComponentActivity() {
     // Only the non-exported debug instrumentation activity overrides this.
     protected open fun isIsolatedGameplayLab(): Boolean = false
@@ -160,6 +167,14 @@ open class MainActivity : ComponentActivity() {
     private var privacyRequired by mutableStateOf(false)
     private var initializingAds = false
     private var adsInitialized = false
+
+    internal fun demoAdSnapshot(): DemoAdStartupSnapshot {
+        check(isIsolatedGameplayLab() && AdReleasePolicy.isDemo(this)) { "Demo lab only" }
+        return DemoAdStartupSnapshot(
+            optionalStartupReady, initializingAds, adsInitialized, adsReady,
+            if (::rewardedAdManager.isInitialized) rewardedAdManager.demoSnapshot() else null
+        )
+    }
 
     private val inAppUpdateManager by lazy { AppUpdateManagerFactory.create(this) }
     private val updateLauncher = registerForActivityResult(
@@ -1373,3 +1388,4 @@ private fun PlayGamesMenuAction(title: String, onClick: () -> Unit) {
         fontWeight = FontWeight.SemiBold
     )
 }
+

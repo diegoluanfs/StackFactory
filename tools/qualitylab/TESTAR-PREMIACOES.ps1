@@ -2,10 +2,14 @@
 param(
     [Parameter(Mandatory = $true)][string]$Serial,
     [switch]$AdMobTest,
-    [switch]$Smoke
+    [switch]$Smoke,
+    [switch]$AdsOnly
 )
 
 $ErrorActionPreference = 'Stop'
+if ($AdsOnly -and ($Smoke -or -not $AdMobTest)) {
+    throw 'Use -AdMobTest -AdsOnly, sem -Smoke.'
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if ($Serial -notmatch '^emulator-\d+$') {
     throw 'Use somente um AVD descartavel (ex.: emulator-5554), nunca um celular.'
@@ -28,7 +32,11 @@ if ((& $adb -s $Serial get-state).Trim() -ne 'device' -or
     throw "AVD $Serial nao esta pronto."
 }
 
-Write-Host 'Use AVD limpo, sem conta Firebase ou carteira existente. Nenhum dado sera apagado.'
+if ($AdsOnly) {
+    Write-Host 'AdMob isolado: somente AVD descartavel sem conta Firebase. A carteira local pode conter a evidencia anterior; nenhum dado sera apagado.'
+} else {
+    Write-Host 'Use AVD limpo, sem conta Firebase ou carteira existente. Nenhum dado sera apagado.'
+}
 if ($AdMobTest) {
     Write-Host 'Modo integrado: SDK real e IDs oficiais demo; IDs de producao validados sem requisicao.'
     Write-Host 'Mantenha internet ativa. Feche somente o criativo de teste depois do premio, se necessario.'
@@ -49,9 +57,10 @@ try {
     New-Item -ItemType Directory -Path $reports -Force | Out-Null
     $log = Join-Path $reports 'instrumentation.txt'
     $ads = $AdMobTest.IsPresent.ToString().ToLowerInvariant()
-    $method = if ($Smoke) { 'opensBoard' } else { 'playFortySeventyFiveAndOneHundred' }
+    $method = if ($Smoke) { 'opensBoard' } elseif ($AdsOnly) { 'rewardedAdOnly' } else { 'playFortySeventyFiveAndOneHundred' }
     $testClass = 'com.diegoluan.stackfactory.MilestoneRewardE2eTest#' + $method
     if ($Smoke) { Write-Host 'Smoke: abre o tabuleiro e verifica saldo zero, sem jogar.' }
+    if ($AdsOnly) { Write-Host 'AdMob: valida o carregamento antes de jogar; depois perde vidas normalmente e verifica o revive sem alterar o saldo.' }
     $runnerArgs = @(
         '-s', $Serial, 'shell', 'am', 'instrument', '-w', '-r',
         '-e', 'class', $testClass,
@@ -66,6 +75,9 @@ try {
     if ($Smoke) {
         $required += @('CHECK replay=false score=0 tier=NONE balanceUnits=0 ledgerEntries=0',
             'SF_MILESTONE SMOKE_PASS score=0 balanceUnits=0 ledgerEntries=0')
+    } elseif ($AdsOnly) {
+        $required += @('AD_ONLY_START', 'AD_REWARDED_LOADED', 'AD_GAME_OVER',
+            'TEST_AD_SHOWN', 'TEST_AD_EARNED', 'REVIVE_OK', 'demoImpressions=1 earnedCallbacks=1 walletUnchanged=true', 'ADS_ONLY_PASS')
     } else {
         $required += @(
             'CHECK replay=false score=39 tier=NONE balanceUnits=0 ledgerEntries=0',
@@ -77,9 +89,13 @@ try {
             'CHECK replay=true score=40 tier=GOLD balanceUnits=30 ledgerEntries=3',
             'CHECK replay=true score=75 tier=GOLD balanceUnits=30 ledgerEntries=3',
             'CHECK replay=true score=100 tier=GOLD balanceUnits=30 ledgerEntries=3',
+            'SF_MILESTONE ECONOMY_PASS',
             'SF_MILESTONE PASS'
         )
-        if ($AdMobTest) { $required += 'REVIVE_OK' }
+        if ($AdMobTest) {
+            $required += @('AD_REWARDED_LOADED', 'TEST_AD_SHOWN', 'TEST_AD_EARNED',
+                'REVIVE_OK', 'demoImpressions=1 earnedCallbacks=1 walletUnchanged=true')
+        }
     }
     $missing = @($required | Where-Object { -not $raw.Contains($_) })
     if ($adbExit -ne 0 -or $raw -notmatch 'OK \(1 test\)' -or
@@ -88,6 +104,8 @@ try {
     }
     if ($Smoke) {
         Write-Host "SMOKE APROVADO (somente abertura; rode o teste completo a seguir). Evidencia: $log" -ForegroundColor Green
+    } elseif ($AdsOnly) {
+        Write-Host "ADMOB ISOLADO APROVADO (demo; sem receita de producao). Evidencia: $log" -ForegroundColor Green
     } else {
         Write-Host "HOMOLOGACAO APROVADA. Evidencia: $log" -ForegroundColor Green
     }
