@@ -156,4 +156,3 @@ Limitações: não valida o bônus por sete dias, o envio de dados a uma
 carteira global, fill/receita em produção ou interação com o anúncio.
 É um teste de debug instrumentado, não do AAB assinado, e precisa ser
 executado num AVD com o SDK instalado.
-

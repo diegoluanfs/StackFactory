@@ -1702,4 +1702,3 @@ private fun GameBackdrop(stage: BackdropStage, totalWidthPx: Float, adaptive: Bo
     )
 
 }
-

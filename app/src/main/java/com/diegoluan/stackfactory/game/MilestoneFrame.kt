@@ -11,4 +11,3 @@ internal data class MilestoneFrame(
     val right get() = left + width
     val overlap get() = minOf(right, targetRight) - maxOf(left, targetLeft)
 }
-

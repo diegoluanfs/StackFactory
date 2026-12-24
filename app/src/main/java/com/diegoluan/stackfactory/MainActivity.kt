@@ -1423,4 +1423,3 @@ private fun PlayGamesMenuAction(title: String, onClick: () -> Unit) {
         fontWeight = FontWeight.SemiBold
     )
 }
-

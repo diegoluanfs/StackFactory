@@ -112,4 +112,3 @@ try {
         Write-Host "HOMOLOGACAO APROVADA. Evidencia: $log" -ForegroundColor Green
     }
 } finally { Pop-Location }
-

@@ -9,7 +9,7 @@ Na pasta principal do projeto, atualize a branch com git fetch e git merge --ff-
 Em PowerShell, configure JAVA_HOME e ANDROID_HOME se necessário. Se existir um org.gradle.java.home antigo em gradle.properties da máquina, configure o JDK atual no IDE/ambiente sem commitar caminhos absolutos da máquina.
 
 Execute o runner sem DeviceTests para build local:
- 
+
     powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\HOMOLOGAR-COMPLIANCE.ps1
 
 Após confirmar o maior código realmente usado no Play Console, pode repetir com -HighestUsedVersionCode N. Não informe um número presumido. O runner não cria AAB e não certifica serviços reais. Em caso de erro, verifique o summary.json e o log da etapa que falhou. Para os testes instrumentados, use exclusivamente o emulador dedicado offline conforme INTEGRATION-TESTING.md. Não use o emulador offline para testar Firebase real.

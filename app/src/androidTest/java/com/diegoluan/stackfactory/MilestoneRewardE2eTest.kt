@@ -572,4 +572,3 @@ class MilestoneRewardE2eTest {
         }
     }
 }
-
