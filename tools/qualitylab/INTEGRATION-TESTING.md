@@ -71,10 +71,11 @@ The live Console showed Email/Password enabled after the provider change; verify
 
 Na raiz, Windows, com Java, Android SDK/ADB, Python 3.12, Node.js e Firebase CLI
 já instalados, um AVD descartável, desbloqueado, sem usuário Firebase ativo
-no início e sem dados pessoais. Comece com rede ligada se usar `--live`.
+no início e sem dados pessoais. O AVD pode ficar fechado durante o build;
+quando solicitado, abra-o com rede ligada se usar `--live`.
 
 ```powershell
-py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live --wait-for-emulator 600
 ```
 
 O sinalizador confirma que o AVD é dedicado: a automação altera temporariamente
@@ -87,8 +88,9 @@ confira manualmente as configurações do emulador.
 Etapas:
 - Testes do orquestrador; validação técnica das duas descrições e artes, ícone,
   integridade PNG, dimensões, formato e comprimentos.
-- Homologação Debug/Release, lint, auditoria de manifestação mesclada, regressões
-  instrumentadas selecionadas; autenticação do APK instalado pelo SHA-256.
+- Homologação local Debug/Release, lint, auditoria de manifesto mesclado e dependências (sem AVD).
+- Conexão do AVD descartável, regressões instrumentadas selecionadas offline e
+  autenticação do APK instalado pelo SHA-256.
 - Laboratório Firebase Auth isolado `demo-stackfactory-account`, cinco cenários
   incluindo cadastro e retorno por e-mail, duplicidade, OAuth *simulado*,
   conversão e colisão. Nenhuma conta cloud criada por esta etapa.
@@ -138,9 +140,32 @@ partidas, não um prazo total. Os logs completos e o `summary.json` continuam
 sendo a evidência; a interface não substitui os verificadores de JUnit,
 duração, callbacks ou compliance.
 
-Antes de iniciar, execute `adb devices -l`. Mantenha somente o AVD dedicado
-conectado e com estado `device`; o serial pode mudar entre sessões. Se
-aparecer `offline`, aguarde o boot/desbloqueio e reconecte o AVD pelo
-Android Studio. O relatório inclui o estado do serial solicitado e a
-quantidade de outros dispositivos, sem registrar identificadores de
-aparelhos físicos. Não há tentativa automática de desconectar dispositivos.
+O build local não depende da conexão ADB. Após a aprovação local, a etapa
+`Conexao e preparacao do AVD` informa quando abrir o emulador descartável e
+mostra o limite de espera restante (300s por padrão; 30–900s configuráveis).
+Abra o AVD pelo Android Studio, desbloqueie e execute `adb devices -l`.
+Mantenha somente o AVD dedicado com estado `device`; o serial pode mudar
+entre sessões. O script espera o boot e confirma a identidade do AVD.
+Se a conexão cair durante testes, a falha original é preservada e a
+restauração da rede é tentada por até 45s de espera pelo mesmo AVD,
+sem reiniciar ou desconectar aparelhos automaticamente. Se não restaurar,
+confirme modo avião/Wi-Fi manualmente; a fase online não será iniciada.
+
+#### Reaproveitar a homologação local após uma falha do AVD
+
+A etapa local imprime `Evidencia local aprovada:` com o caminho de um
+`.qualitylab/compliance-*/summary.json`. Guarde esse caminho. Se a execução
+posterior falhar, você pode repetir a partir da evidência local, sem repetir
+os dez subtestes locais:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live --extended --wait-for-emulator 600 --reuse-local-report "CAMINHO_DO_SUMMARY_LOCAL"
+```
+
+Substitua o marcador pelo caminho exato exibido no terminal, não pelo
+resumo consolidado release-gate. O relatório deve ser `LOCAL_ONLY_PASSED`,
+da mesma branch e commit, com os dez subtestes aprovados, o mesmo
+`google-services.json` e hashes dos APKs release, mapping, unitários e lint.
+Qualquer divergência exige nova homologação local. Os testes instrumentados,
+a jogabilidade e a integração continuam obrigatórios; reutilizar esse
+relatório não aprova a publicação.

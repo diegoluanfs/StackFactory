@@ -20,7 +20,7 @@ from pathlib import Path
 
 import account_lab
 import validate as legacy
-from quality_progress import Progress, duration
+from quality_progress import Progress, duration, COMPLIANCE_STEPS
 
 PACKAGE = 'com.diegoluan.stackfactory'
 PREFIX = PACKAGE + '.'
@@ -166,6 +166,72 @@ def require_dedicated_inventory(entries, serial):
     return report
 
 
+class DeviceNotReady(RuntimeError):
+    """Temporary missing/offline/booting transport, not a failed app test."""
+
+
+def report_path(root, candidate):
+    report = Path(candidate).resolve()
+    base = (root / '.qualitylab').resolve()
+    if report.parent.parent != base or not report.parent.name.startswith('compliance-') or report.name != 'summary.json':
+        raise RuntimeError('Evidence must be a compliance summary.json inside this project .qualitylab.')
+    return report
+
+
+def check_compliance_report(root, candidate, commit, expected, steps):
+    report = report_path(root, candidate)
+    data = json.loads(report.read_text(encoding='utf-8-sig'))
+    if (data.get('commit') != commit or data.get('branch') != 'fix/compliance-v1.9.1'
+            or data.get('automated_checks') != expected):
+        raise RuntimeError('Compliance evidence not successful for this exact candidate.')
+    rows = data.get('steps', [])
+    if [row.get('name') for row in rows] != list(steps) or any(row.get('exit_code') != 0 for row in rows):
+        raise RuntimeError('Compliance evidence is missing successful substeps.')
+    config_hash = sha((root/'app/google-services.json').read_bytes())
+    if str(data.get('firebase_config_sha256', '')).lower() != config_hash:
+        raise RuntimeError('Firebase configuration differs from compliance evidence.')
+    return report, data
+
+
+def validate_local_evidence(root, candidate, commit):
+    report, data = check_compliance_report(root, candidate, commit, 'LOCAL_ONLY_PASSED', COMPLIANCE_STEPS[:10])
+    manifest = (report.parent/'build-hashes.json').read_bytes()
+    if sha(manifest) != str(data.get('build_hashes_sha256', '')).lower():
+        raise RuntimeError('Build hash manifest differs from local compliance evidence.')
+    records = json.loads(manifest.decode('utf-8-sig'))
+    if not isinstance(records, list):
+        raise RuntimeError('Invalid build hash manifest.')
+    seen = set()
+    categories = set()
+    for record in records:
+        name = record['path'].replace('\\', '/')
+        if name in seen:
+            raise RuntimeError('Duplicate build evidence path.')
+        seen.add(name)
+        # Device tests may legitimately rebuild debug APKs. Recheck the stable
+        # release APK, mapping, lint and unit-test reports; debug is independently
+        # built/installed and checked byte-for-byte by the device phase.
+        if name.startswith('app/build/outputs/apk/release/') and name.endswith('.apk'):
+            category = 'release_apk'
+        elif name == 'app/build/outputs/mapping/release/mapping.txt':
+            category = 'mapping'
+        elif name.startswith('app/build/test-results/testDebugUnitTest/') and name.endswith('.xml'):
+            category = 'debug_unit'
+        elif name.startswith('app/build/test-results/testReleaseUnitTest/') and name.endswith('.xml'):
+            category = 'release_unit'
+        elif name == 'app/build/reports/lint-results-release.xml':
+            category = 'release_lint'
+        else:
+            continue
+        file = legacy.safe_path(root, name)
+        if not file.is_file() or sha(file.read_bytes()) != str(record['sha256']).lower():
+            raise RuntimeError('Local build evidence missing or changed: ' + name)
+        categories.add(category)
+    if categories != {'release_apk','mapping','debug_unit','release_unit','release_lint'}:
+        raise RuntimeError('Local report lacks required APK, mapping, lint or unit-test evidence.')
+    return report
+
+
 class Gate:
     def __init__(self, root, serial, folder):
         self.root, self.serial, self.folder = root, serial, folder
@@ -189,6 +255,7 @@ class Gate:
             result = action()
             self.summary['steps'][name] = result or {'status': 'PASSED'}
             passed = True
+            return self.summary['steps'][name]
         except BaseException as exc:
             self.summary['steps'][name] = {'status': 'FAILED', 'error': str(exc)}
             raise
@@ -216,27 +283,71 @@ class Gate:
     def dev(self, label, *args):
         return self.logged([self.adb, '-s', self.serial, *args], self.folder/(label+'.log'), 60, label)
 
-    def device(self, *args):
-        return self.cmd(self.adb, '-s', self.serial, *args)
+    def device(self, *args, timeout=30):
+        return self.cmd(self.adb, '-s', self.serial, *args, timeout=timeout)
 
-    def check(self):
+    def check_source(self):
         if not re.fullmatch(r'emulator-\d+', self.serial):
             raise RuntimeError('Dedicated emulator required')
-        inventory = adb_device_inventory(self.cmd(self.adb,'devices'))
-        report = require_dedicated_inventory(inventory, self.serial)
-        self.summary['device_preflight'] = report
-        self.save()
-        if 'error' in report:
-            raise RuntimeError(report['error'])
-        if self.device('shell','getprop','ro.kernel.qemu') != '1':
-            raise RuntimeError('O dispositivo selecionado nao foi confirmado como emulador Android.')
-        if self.device('shell','getprop','sys.boot_completed') != '1':
-            raise RuntimeError('Aguarde o boot do emulador e desbloqueie a tela.')
         if self.cmd('git','branch','--show-current') != 'fix/compliance-v1.9.1' or self.cmd('git','status','--porcelain'):
             raise RuntimeError('Switch to the clean compliance branch; no files will be reset')
         self.head = self.cmd('git','rev-parse','HEAD')
         self.summary.update(commit=self.head, serial=self.serial)
         self.save()
+
+    def check_device(self, report_key='device_preflight'):
+        if not re.fullmatch(r'emulator-\d+', self.serial):
+            raise RuntimeError('Dedicated emulator required')
+        try:
+            inventory = adb_device_inventory(self.cmd(self.adb,'devices',timeout=5))
+            report = require_dedicated_inventory(inventory, self.serial)
+            self.summary[report_key] = report
+            self.save()
+            if 'error' in report:
+                if not report['other_devices'] and report['target_state'] in (
+                        'missing_or_ambiguous','offline','connecting','authorizing'):
+                    raise DeviceNotReady(report['error'])
+                raise RuntimeError(report['error'])
+            if self.device('shell','getprop','ro.kernel.qemu',timeout=5) != '1':
+                raise RuntimeError('O dispositivo selecionado nao foi confirmado como emulador Android.')
+            if self.device('shell','getprop','sys.boot_completed',timeout=5) != '1':
+                raise DeviceNotReady('Aguarde o boot do emulador e desbloqueie a tela.')
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise DeviceNotReady(f'ADB perdeu contato com {self.serial}; confira adb devices -l.') from exc
+        return report
+
+    def check(self):
+        # Compatibility for diagnostic callers; the gate now builds before device access.
+        self.check_device()
+        self.check_source()
+
+    def avd_identity(self):
+        name = self.device('emu','avd','name',timeout=5).splitlines()
+        if len(name) != 2 or name[-1].strip() != 'OK' or not name[0].strip():
+            raise RuntimeError('Nao foi possivel confirmar a identidade do AVD.')
+        return name[0].strip()
+
+    def wait_for_device(self, timeout, expected_avd=None, online=False, report_key='device_preflight'):
+        deadline = time.monotonic()+timeout
+        last_notice = -10_000.0
+        while True:
+            try:
+                report = self.check_device(report_key)
+                identity = self.avd_identity()
+                if expected_avd is not None and identity != expected_avd:
+                    raise RuntimeError('O serial agora pertence a outro AVD; nenhuma mudanca de rede sera feita.')
+                if online and self.network()[0] != '0':
+                    raise DeviceNotReady('Desative o modo aviao e ligue a internet do AVD.')
+                return report, identity
+            except (DeviceNotReady, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                remaining = max(0, deadline-time.monotonic())
+                if remaining <= 0:
+                    raise RuntimeError(f'AVD nao ficou pronto dentro de {timeout}s: {exc}') from exc
+                now = time.monotonic()
+                if now-last_notice >= 5:
+                    self.progress.notice(f'  Aguardando {self.serial} | limite {duration(remaining)} | {exc}', 'attention')
+                    last_notice = now
+                time.sleep(min(2,remaining))
 
     def network(self):
         return (self.device('shell','settings','get','global','airplane_mode_on'),
@@ -269,23 +380,51 @@ class Gate:
         exact_instrument(text, cls, method)
         return text
 
-    def compliance(self, highest):
-        self.offline()
+    def compliance_command(self, highest, device_only=False):
         args = ['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',
-                str(self.root/'tools/qualitylab/HOMOLOGAR-COMPLIANCE.ps1'),
-                '-DeviceTests','-DedicatedOfflineEmulator','-Serial',self.serial]
+                str(self.root/'tools/qualitylab/HOMOLOGAR-COMPLIANCE.ps1')]
+        if device_only:
+            args += ['-DeviceTests','-SelectedDeviceTestsOnly','-DedicatedOfflineEmulator','-Serial',self.serial]
         if highest is not None:
             args += ['-HighestUsedVersionCode',str(highest)]
-        output = self.logged(args, self.folder/'homologar.log', 7200, 'Compliance Android')
+        output = self.logged(args, self.folder/('homologar-device.log' if device_only else 'homologar-local.log'),
+                             7200, 'Compliance Android')
         matches = re.findall(r'(?m)^Report: (.+summary\.json)\s*$', output)
         if len(matches) != 1:
             raise RuntimeError('Missing unique compliance report')
-        report = Path(matches[0]).resolve()
-        report.relative_to(self.root/'.qualitylab')
-        data = json.loads(report.read_text(encoding='utf-8-sig'))
-        if data.get('commit') != self.head or data.get('automated_checks') != 'LOCAL_AND_SELECTED_DEVICE_PASSED':
-            raise RuntimeError('Compliance report did not prove selected Android and Release checks')
-        return dict(status='PASSED', evidence=str(report.relative_to(self.root)))
+        return report_path(self.root, matches[0])
+
+    def local_compliance(self, highest, reuse=None):
+        if highest is not None and highest >= 15:
+            raise RuntimeError('Play Console already used code 15 or higher. Increment versionCode first.')
+        path = report_path(self.root,reuse) if reuse else self.compliance_command(highest)
+        report = validate_local_evidence(self.root,path,self.head)
+        self.progress.notice(f'  Evidencia local aprovada: {report}', 'ok')
+        return dict(status='PASSED_REUSED_LOCAL_REPORT' if reuse else 'PASSED',
+                    evidence=str(report.relative_to(self.root)), report_sha256=sha(report.read_bytes()))
+
+    def prepare_device(self, timeout, live):
+        self.progress.notice('  Build local concluido. Abra agora o AVD descartavel, desbloqueie e habilite a internet.', 'attention')
+        report, identity = self.wait_for_device(timeout, online=live)
+        self.avd_name = identity
+        self.summary['avd_name'] = identity
+        self.save()
+        return dict(status='PASSED',serial=self.serial,target_state=report['target_state'])
+
+    def compliance(self, highest, local):
+        self.offline()
+        # Recheck the same local evidence after the user may have waited to start the AVD.
+        report = validate_local_evidence(self.root,self.root/local['evidence'],self.head)
+        if sha(report.read_bytes()) != local['report_sha256']:
+            raise RuntimeError('Local compliance report changed before device tests.')
+        device = self.compliance_command(highest,device_only=True)
+        check_compliance_report(self.root,device,self.head,'SELECTED_DEVICE_PASSED',COMPLIANCE_STEPS[10:])
+        return dict(status='PASSED',local_evidence=local['evidence'],evidence=str(device.relative_to(self.root)))
+
+    def restore_network(self, original):
+        # Never act on a replacement AVD that happened to receive the same serial.
+        self.wait_for_device(45,expected_avd=self.avd_name,report_key='device_restore_preflight')
+        self.set_network(original)
 
     def verify_installed(self):
         source=(self.root/'app/build.gradle.kts').read_text(encoding='utf-8')
@@ -387,41 +526,55 @@ class Gate:
                     self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
-    def run(self, highest, live, extended=False):
+    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None):
         self.progress = Progress(live, extended)
         self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
         self.progress.notice('Jogabilidade programada: ' + duration(sum(self.progress.goals)) +
                              ' (mais build, testes e eventuais interacoes manuais).')
         self.progress.begin('preflight')
         try:
-            self.check()
+            self.check_source()
+            account_lab.firebase_command(self.root)
         except BaseException:
             self.progress.finish(False)
             raise
         self.progress.finish(True)
         self.step('automation_self_tests',lambda: self.self_tests())
         self.step('store_material_technical',lambda: store_audit(self.root))
-        account_lab.firebase_command(self.root)  # fail early rather than after a long build
+        local = self.step('android_local',lambda: self.local_compliance(highest,reuse_local))
+        self.step('emulator_ready',lambda: self.prepare_device(wait_seconds,live))
+        self.check_device()
+        if self.avd_identity() != self.avd_name:
+            raise RuntimeError('O AVD mudou antes dos testes; nenhuma mudanca de rede sera feita.')
         original = self.network()
         if live and original[0] != '0':
             raise RuntimeError('Start with Internet enabled if requesting the online phase')
+        self.summary['emulator_network_before'] = dict(airplane=original[0],wifi=original[1])
+        self.save()
+        primary = None
         try:
             self.set_network(('1','0'))
-            self.step('android_release_and_device',lambda: self.compliance(highest))
+            self.step('android_release_and_device',lambda: self.compliance(highest,local))
             self.step('installed_debug_artifact',self.verify_installed)
             self.step('firebase_auth_emulator',self.auth)
             self.step('gameplay_regression',lambda: self.regression(extended))
             self.step('store_debug_capture',self.capture)
+        except BaseException as exc:
+            primary = exc
+            raise
         finally:
             try:
-                self.set_network(original)
+                self.restore_network(original)
                 self.summary['emulator_network_restored'] = True
-            except Exception as exc:
+            except BaseException as exc:
                 self.summary['emulator_network_restored'] = False
                 self.summary['network_restore_error'] = str(exc)
+                self.progress.notice('ALERTA: rede do AVD nao restaurada; confira modo aviao e Wi-Fi manualmente.', 'attention')
+                if primary is None:
+                    raise
+                # Python finally must not replace the actual failing step with cleanup error.
+            finally:
                 self.save()
-                raise
-            self.save()
         if live:
             self.step('online_demo_and_analytics',self.online)
         else:
@@ -429,6 +582,9 @@ class Gate:
         def check_final():
             if self.cmd('git','rev-parse','HEAD') != self.head or self.cmd('git','status','--porcelain'):
                 raise RuntimeError('Source changed during validation')
+            report = validate_local_evidence(self.root,self.root/local['evidence'],self.head)
+            if sha(report.read_bytes()) != local['report_sha256']:
+                raise RuntimeError('Local compliance report changed during validation')
             return {'status':'PASSED'}
         self.step('final_integrity', check_final)
         self.summary['automation_status'] = 'REQUESTED_STEPS_PASSED'
@@ -445,6 +601,10 @@ def main():
     p.add_argument('--live',action='store_true',help='Also test demo ad callbacks and Analytics after manual test-account login and consent')
     p.add_argument('--highest-used-version-code',type=int)
     p.add_argument('--extended',action='store_true',help='Also run 600s and 1800s gameplay regression (about 40 extra minutes)')
+    p.add_argument('--wait-for-emulator',type=int,default=300,choices=range(30,901),metavar='SECONDS',
+                   help='Wait 30-900 seconds for the named disposable AVD after local build (default: 300)')
+    p.add_argument('--reuse-local-report',type=Path,
+                   help='Reuse a successful same-commit LOCAL_ONLY_PASSED report with all verified build hashes')
     args=p.parse_args()
     if os.name != 'nt':
         p.error('This device runner targets Windows PowerShell + Android SDK')
@@ -454,7 +614,7 @@ def main():
     gate=None
     try:
         gate=Gate(root,args.serial,folder)
-        gate.run(args.highest_used_version_code,args.live,args.extended)
+        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if gate:

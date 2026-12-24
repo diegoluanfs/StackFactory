@@ -77,16 +77,59 @@ class ReleaseGateTests(unittest.TestCase):
             for method in a.RELEASE_AUTH_METHODS[3:]: write_evidence(log,method)
             a.verify_auth_runs(log,a.RELEASE_AUTH_METHODS)
 
-    def test_restore_on_failure_and_no_live_step(self):
+    def mocked_gate(self):
         gate=g.Gate.__new__(g.Gate)
         gate.summary={'steps':{}};gate.root=Path('.')
-        gate.check=Mock();gate.save=Mock();gate.network=Mock(return_value=('0','1'))
-        gate.set_network=Mock();gate.step=Mock(side_effect=[None,None,RuntimeError('build failed')])
+        gate.check_source=Mock();gate.check_device=Mock();gate.save=Mock()
+        gate.avd_name='Disposable';gate.avd_identity=Mock(return_value='Disposable')
+        gate.network=Mock(return_value=('0','1'))
+        gate.set_network=Mock();gate.restore_network=Mock()
         gate.online=Mock()
-        with patch.object(a,'firebase_command'), self.assertRaises(RuntimeError):gate.run(None,True)
+        return gate
+
+    def test_restore_on_failure_and_no_live_step(self):
+        gate=self.mocked_gate()
+        gate.step=Mock(side_effect=[None,None,{},None,RuntimeError('device tests failed')])
+        with patch.object(a,'firebase_command'), self.assertRaisesRegex(RuntimeError,'device tests failed'):
+            gate.run(None,True)
         self.assertEqual(gate.set_network.call_args_list[0].args,(('1','0'),))
-        self.assertEqual(gate.set_network.call_args_list[1].args,(('0','1'),))
+        gate.restore_network.assert_called_once_with(('0','1'))
         gate.online.assert_not_called()
+        self.assertTrue(gate.summary['emulator_network_restored'])
+
+    def test_cleanup_does_not_mask_original_failure(self):
+        gate=self.mocked_gate()
+        gate.step=Mock(side_effect=[None,None,{},None,RuntimeError('original failure')])
+        gate.restore_network.side_effect=RuntimeError('ADB disappeared')
+        with patch.object(a,'firebase_command'), self.assertRaisesRegex(RuntimeError,'original failure'):
+            gate.run(None,True)
+        self.assertFalse(gate.summary['emulator_network_restored'])
+        self.assertEqual(gate.summary['network_restore_error'],'ADB disappeared')
+
+    def test_cleanup_failure_blocks_online_phase(self):
+        gate=self.mocked_gate()
+        gate.step=Mock(return_value={})
+        gate.restore_network.side_effect=RuntimeError('ADB disappeared')
+        with patch.object(a,'firebase_command'), self.assertRaisesRegex(RuntimeError,'ADB disappeared'):
+            gate.run(None,True)
+        self.assertNotIn('online_demo_and_analytics',[c.args[0] for c in gate.step.call_args_list])
+
+    def test_local_failure_does_not_access_device(self):
+        gate=self.mocked_gate()
+        gate.step=Mock(side_effect=[None,None,RuntimeError('local build failed')])
+        with patch.object(a,'firebase_command'), self.assertRaisesRegex(RuntimeError,'local build failed'):
+            gate.run(None,True)
+        gate.check_device.assert_not_called()
+        gate.set_network.assert_not_called()
+        gate.restore_network.assert_not_called()
+
+    def test_device_replaced_before_network_change_is_refused(self):
+        gate=self.mocked_gate()
+        gate.step=Mock(return_value={})
+        gate.avd_identity.return_value='DifferentAVD'
+        with patch.object(a,'firebase_command'), self.assertRaisesRegex(RuntimeError,'AVD mudou'):
+            gate.run(None,True)
+        gate.set_network.assert_not_called()
 
     def test_physical_device_refused_before_adb(self):
         gate=g.Gate.__new__(g.Gate);gate.serial='physical';gate.cmd=Mock()
@@ -137,6 +180,90 @@ class DeviceInventoryTests(unittest.TestCase):
         self.assertEqual(gate.summary['device_preflight']['target_state'],'offline')
         gate.save.assert_called_once()
         gate.device.assert_not_called()
+
+
+class LocalEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        self.report=self.root/'.qualitylab/compliance-demo/summary.json'
+        self.report.parent.mkdir(parents=True)
+        self.commit='a'*40
+        self.config=self.root/'app/google-services.json'
+        self.config.parent.mkdir()
+        self.config.write_bytes(b'config')
+        self.files=(
+            'app/build/outputs/apk/release/app-release.apk',
+            'app/build/outputs/mapping/release/mapping.txt',
+            'app/build/test-results/testDebugUnitTest/TEST-demo.xml',
+            'app/build/test-results/testReleaseUnitTest/TEST-demo.xml',
+            'app/build/reports/lint-results-release.xml',
+        )
+        records=[]
+        for name in self.files:
+            file=self.root/name
+            file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_bytes(name.encode())
+            records.append({'path':name.replace('/',chr(92)),'sha256':g.sha(file.read_bytes()).upper()})
+        self.manifest=self.report.parent/'build-hashes.json'
+        self.manifest.write_text(json.dumps(records),encoding='utf-8-sig')
+        self.data=dict(commit=self.commit,branch='fix/compliance-v1.9.1',
+                       automated_checks='LOCAL_ONLY_PASSED',
+                       firebase_config_sha256=g.sha(self.config.read_bytes()),
+                       build_hashes_sha256=g.sha(self.manifest.read_bytes()),
+                       steps=[dict(name=step,exit_code=0) for step in qp.COMPLIANCE_STEPS[:10]])
+        self.write_report()
+
+    def write_report(self):
+        self.report.write_text(json.dumps(self.data),encoding='utf-8-sig')
+
+    def validate(self):
+        return g.validate_local_evidence(self.root,self.report,self.commit)
+
+    def test_success_with_windows_paths_and_ps_bom(self):
+        self.assertEqual(self.validate(),self.report)
+
+    def test_wrong_commit_rejected(self):
+        with self.assertRaisesRegex(RuntimeError,'exact candidate'):
+            g.validate_local_evidence(self.root,self.report,'b'*40)
+
+    def test_failed_or_combined_report_rejected(self):
+        for status in ('FAILED','LOCAL_AND_SELECTED_DEVICE_PASSED'):
+            self.data['automated_checks']=status;self.write_report()
+            with self.assertRaisesRegex(RuntimeError,'exact candidate'):
+                self.validate()
+
+    def test_changed_artifact_rejected(self):
+        (self.root/self.files[0]).write_bytes(b'changed')
+        with self.assertRaisesRegex(RuntimeError,'missing or changed'):
+            self.validate()
+
+    def test_changed_firebase_configuration_rejected(self):
+        self.config.write_bytes(b'changed')
+        with self.assertRaisesRegex(RuntimeError,'Firebase configuration differs'):
+            self.validate()
+
+    def test_failed_substep_rejected(self):
+        self.data['steps'][1]['exit_code']=1;self.write_report()
+        with self.assertRaisesRegex(RuntimeError,'missing successful substeps'):
+            self.validate()
+
+    def test_missing_category_rejected(self):
+        records=json.loads(self.manifest.read_text(encoding='utf-8-sig'))
+        self.manifest.write_text(json.dumps(records[:-1]),encoding='utf-8-sig')
+        self.data['build_hashes_sha256']=g.sha(self.manifest.read_bytes());self.write_report()
+        with self.assertRaisesRegex(RuntimeError,'lacks required'):
+            self.validate()
+
+    def test_modified_manifest_rejected(self):
+        self.manifest.write_text('[]')
+        with self.assertRaisesRegex(RuntimeError,'hash manifest differs'):
+            self.validate()
+
+    def test_external_report_rejected(self):
+        with self.assertRaisesRegex(RuntimeError,'inside this project'):
+            g.validate_local_evidence(self.root,self.root/'summary.json',self.commit)
 
 
 class VisualProgressTests(unittest.TestCase):
