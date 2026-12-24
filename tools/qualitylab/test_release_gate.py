@@ -151,6 +151,31 @@ class ReleaseGateTests(unittest.TestCase):
                 gate.run(None,apk_smoke=True,**options)
         gate.set_network.assert_not_called()
 
+    def test_soak_only_runs_one_duration_and_no_release_services(self):
+        gate=self.mocked_gate()
+        gate.debug_artifacts=Mock()
+        gate.install_and_verify=Mock()
+        gate.regression=Mock()
+        def run_step(name,action):
+            if name != 'emulator_ready': action()
+            return {}
+        gate.step=Mock(side_effect=run_step)
+        with patch.object(a,'firebase_command') as firebase:
+            gate.run(None,False,soak_seconds=1800)
+        firebase.assert_not_called()
+        gate.regression.assert_called_once_with(False,only_seconds=1800)
+        gate.restore_network.assert_called_once_with(('0','1'))
+        self.assertEqual([call.args[0] for call in gate.step.call_args_list],
+                         ['emulator_ready','installed_debug_artifact','gameplay_regression'])
+        self.assertEqual(gate.summary['automation_status'],'SOAK_DIAGNOSTIC_ONLY_PASSED')
+
+    def test_soak_only_rejects_live_or_combined_modes(self):
+        for kwargs in (dict(live=True,soak_seconds=1800),
+                       dict(live=False,apk_smoke=True,soak_seconds=1800),
+                       dict(live=False,soak_seconds=31)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                self.mocked_gate().run(None,**kwargs)
+
     def test_physical_device_refused_before_adb(self):
         gate=g.Gate.__new__(g.Gate);gate.serial='physical';gate.cmd=Mock()
         with self.assertRaises(RuntimeError):gate.check()
@@ -365,6 +390,73 @@ class InstalledArtifactTests(unittest.TestCase):
                 self.version_dump=changed
                 with self.assertRaisesRegex(RuntimeError,error):
                     self.gate.install_and_verify()
+
+
+class GameplayDiagnosticsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.gate=g.Gate.__new__(g.Gate)
+        self.gate.folder=Path(self.temp.name)
+        self.gate.summary={}
+        self.gate.offline=Mock()
+        self.gate.save=Mock()
+        self.gate.progress=Mock()
+        self.gate.avd_name='Pixel_9'
+        self.gate.avd_identity=Mock(return_value='Pixel_9')
+        self.gate.check_device=Mock()
+
+    def test_anr_capture_filters_unrelated_dropbox_and_events(self):
+        self.gate.device=Mock(side_effect=[
+            'Subject: ANR in '+g.PACKAGE,
+            'am_anr: '+g.PACKAGE+' event\nam_anr: unrelated.package event',
+            '===========\nProcess: unrelated.package\nprivate diagnostic\n===========\nProcess: '+g.PACKAGE+'\n"main" BLOCKED'])
+        self.gate.capture_gameplay_diagnostics('gameplay-1800s')
+        result=self.gate.summary['gameplay_diagnostics']
+        self.assertEqual(result['anr-dropbox']['status'],'CAPTURED')
+        data=(self.gate.folder/result['anr-dropbox']['evidence']).read_text()
+        self.assertIn('"main" BLOCKED',data)
+        self.assertNotIn('unrelated.package',data)
+        events=(self.gate.folder/result['anr-events']['evidence']).read_text()
+        self.assertNotIn('unrelated.package',events)
+
+    def test_diagnostic_transport_failure_is_recorded(self):
+        self.gate.device=Mock(side_effect=RuntimeError('ADB unavailable'))
+        self.gate.capture_gameplay_diagnostics('gameplay-1800s')
+        self.assertEqual(self.gate.summary['gameplay_diagnostics']['lastanr']['status'],'UNAVAILABLE')
+
+    def test_no_diagnostics_on_replaced_avd(self):
+        self.gate.avd_identity.return_value='other'
+        self.gate.device=Mock()
+        self.gate.capture_gameplay_diagnostics('gameplay-1800s')
+        self.gate.device.assert_not_called()
+
+    def test_anr_is_failure_and_capture_does_not_mask_it(self):
+        (self.gate.folder/'gameplay-1800s.log').write_text(
+            'INSTRUMENTATION_RESULT: longMsg=Input dispatching timed out\nINSTRUMENTATION_CODE: 0')
+        self.gate.instrument=Mock(side_effect=RuntimeError('Instrumentation did not prove 1/1 passed'))
+        self.gate.capture_gameplay_diagnostics=Mock(side_effect=OSError('cannot write'))
+        with self.assertRaisesRegex(RuntimeError,'Android ANR'):
+            self.gate.regression(False,only_seconds=1800)
+        self.assertEqual(self.gate.summary.get('gameplay_checks',{}),{})
+        self.assertEqual(self.gate.summary['gameplay_diagnostic_error'],'OSError')
+
+    def test_regression_records_only_verified_checks(self):
+        def instrument(cls,method,**kwargs):
+            label=kwargs.get('label',method)
+            (self.gate.folder/(label+'.log')).write_text('mock verified evidence')
+            if label=='gameplay-1800s':
+                raise RuntimeError('unverified')
+            return 'mock'
+        def actual_instrument(cls,method,*args,**kwargs):
+            return instrument(cls,method,**kwargs)
+        self.gate.instrument=Mock(side_effect=actual_instrument)
+        self.gate.capture_gameplay_diagnostics=Mock()
+        with patch.object(v,'verify_round_trip'),patch.object(v,'verify_regression'),self.assertRaisesRegex(RuntimeError,'unverified'):
+            self.gate.regression(True)
+        checks=self.gate.summary['gameplay_checks']
+        self.assertEqual(set(checks),{'pauseRoundTripTouch','pauseRoundTripSemantic','gameplay-120s','gameplay-600s'})
+        self.assertTrue(all(x['status']=='PASSED' and len(x['sha256'])==64 for x in checks.values()))
 
 
 class LocalEvidenceTests(unittest.TestCase):

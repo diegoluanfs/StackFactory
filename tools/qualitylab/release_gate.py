@@ -546,19 +546,100 @@ class Gate:
                                         methods=account_lab.RELEASE_AUTH_METHODS,
                                         progress=self.progress.auth_tick)
 
-    def regression(self, extended):
+    def record_gameplay_check(self, label):
+        path=self.folder/(label+'.log')
+        self.summary.setdefault('gameplay_checks',{})[label] = dict(
+            status='PASSED', evidence=path.name, sha256=sha(path.read_bytes()))
+        self.save()
+
+    def capture_gameplay_diagnostics(self, label):
+        """Best-effort read-only diagnostics, never approve or replace a failing test."""
+        result = {}
+        self.summary['gameplay_diagnostics'] = result
+        self.summary['gameplay_diagnostic_scope'] = 'RETAINED_ANDROID_RECORDS_MAY_INCLUDE_EARLIER_ANRS'
+        try:
+            self.check_device('diagnostic_preflight')
+            if self.avd_identity() != self.avd_name:
+                raise RuntimeError('AVD changed; diagnostics not collected')
+        except Exception as exc:
+            result['availability'] = type(exc).__name__
+            self.save()
+            return
+        commands = (
+            ('lastanr', ('shell','dumpsys','activity','lastanr')),
+            ('anr-events', ('logcat','-b','events','-d','-v','threadtime','-s','am_anr')),
+            ('anr-dropbox', ('shell','dumpsys','dropbox','--print','data_app_anr')),
+        )
+        for name,args in commands:
+            try:
+                raw = self.device(*args,timeout=25)
+                if name == 'anr-events':
+                    # Only events for the game, not other packages.
+                    selected = '\n'.join(line for line in raw.splitlines()
+                                         if re.search(r'(?<![\w.])'+re.escape(PACKAGE)+r'(?![\w.])',line))
+                elif name == 'anr-dropbox':
+                    entries = re.split(r'(?m)^={10,}\s*$',raw)
+                    selected = '\n==========\n'.join(entry for entry in entries
+                        if re.search(r'(?m)^(?:Process|Package):\s*'+re.escape(PACKAGE)+
+                                     r'(?=[:\s]|$)',entry))
+                else:
+                    # The dedicated emulator's last ANR can be for another package.
+                    selected = raw if re.search(r'(?<![\w.])'+re.escape(PACKAGE)+r'(?![\w.])',raw) else ''
+                if not selected.strip():
+                    result[name] = {'status':'NO_MATCHING_EVIDENCE'}
+                    continue
+                # Preserve bounded trace text without collecting a whole bugreport.
+                data = selected.encode('utf-8')
+                limit = 2*1024*1024
+                path=self.folder/(label+'-'+name+'.txt')
+                path.write_bytes(data[:limit])
+                result[name] = dict(status='CAPTURED', evidence=path.name,
+                                    sha256=sha(path.read_bytes()), truncated=len(data)>limit)
+            except Exception as exc:
+                result[name] = {'status':'UNAVAILABLE','error_type':type(exc).__name__}
+        self.save()
+
+    def regression(self, extended, only_seconds=None):
         self.offline()
         cls=PREFIX+'QualityGameplayTest'
-        for method,via in (('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')):
-            legacy.verify_round_trip(self.instrument(cls,method,timeout=240),via)
-        durations=(120,600,1800) if extended else (120,)
-        for seconds in durations:
-            log=self.instrument(cls,'automatedHumanLikePlay',('-e','seconds',str(seconds),'-e','seed','42'),
-                                timeout=seconds+180,label=f'gameplay-{seconds}s',goal=seconds)
-            legacy.verify_regression(log,seconds)
-            self.progress.end_job(verified_goal=seconds)
-            self.progress.notice(f'  OK | partida de {duration(seconds)} validada', 'ok')
-        return dict(status='PASSED',seconds=list(durations),round_trips=['touch','semantic'])
+        round_trips=[] if only_seconds is not None else [('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')]
+        durations=(only_seconds,) if only_seconds is not None else ((120,600,1800) if extended else (120,))
+        label='gameplay'
+        try:
+            for method,via in round_trips:
+                label=method
+                legacy.verify_round_trip(self.instrument(cls,method,timeout=240),via)
+                self.record_gameplay_check(label)
+            for seconds in durations:
+                label=f'gameplay-{seconds}s'
+                log=self.instrument(cls,'automatedHumanLikePlay',('-e','seconds',str(seconds),'-e','seed','42'),
+                                    timeout=seconds+180,label=label,goal=seconds)
+                legacy.verify_regression(log,seconds)
+                self.record_gameplay_check(label)
+                self.progress.end_job(verified_goal=seconds)
+                self.progress.notice(f'  OK | partida de {duration(seconds)} validada', 'ok')
+        except Exception as exc:
+            path=self.folder/(label+'.log')
+            raw=path.read_bytes() if path.is_file() else b''
+            observed=raw.decode('utf-8',errors='replace')
+            is_anr=bool(re.search(
+                r'Input dispatching timed out|keyDispatchingTimedOut|ANR in '+re.escape(PACKAGE),
+                observed,re.I))
+            progress=re.findall(r'SF_AUTO PROGRESS elapsed=(\d+)s',observed)
+            self.summary['gameplay_failure'] = dict(
+                check=label, kind='ANDROID_ANR' if is_anr else 'INSTRUMENTATION_OR_COVERAGE_FAILED',
+                evidence=path.name if path.is_file() else None,
+                sha256=sha(raw) if raw else None,
+                last_reported_seconds=int(progress[-1]) if progress else None)
+            self.progress.notice('  Capturando diagnosticos do Android antes de restaurar a rede.', 'attention')
+            try:
+                self.capture_gameplay_diagnostics(label)
+            except Exception as diagnostic_error:
+                self.summary['gameplay_diagnostic_error'] = type(diagnostic_error).__name__
+            if is_anr:
+                raise RuntimeError(f'Android ANR: input sem resposta; confira {label}.log e diagnosticos.') from exc
+            raise
+        return dict(status='PASSED',seconds=list(durations),round_trips=[via for _,via in round_trips])
 
     def capture(self):
         self.offline()
@@ -618,16 +699,24 @@ class Gate:
                     self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
-    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None, apk_smoke=False):
-        if apk_smoke and (live or extended or reuse_local is not None or highest is not None):
-            raise ValueError('APK smoke checks existing artifacts only; no release validation options allowed')
+    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None, apk_smoke=False, soak_seconds=None):
+        individual = apk_smoke or soak_seconds is not None
+        if individual and (live or extended or reuse_local is not None or highest is not None):
+            raise ValueError('Diagnostic mode checks existing artifacts only; no release validation options allowed')
+        if (apk_smoke and soak_seconds is not None) or (soak_seconds is not None and soak_seconds not in (120,600,1800)):
+            raise ValueError('Invalid isolated diagnostic options')
         self.progress = Progress(live, extended)
-        if apk_smoke:
-            self.summary['mode'] = 'APK_SMOKE_EXISTING_ARTIFACTS_ONLY'
-            self.progress.phases = tuple(x for x in self.progress.phases
-                                         if x[0] in ('preflight','emulator_ready','installed_debug_artifact'))
-            self.progress.goals = ()
-            self.progress.notice('STACKFACTORY | APK SMOKE | sem build, sem jogabilidade, sem anuncios')
+        if individual:
+            self.summary['mode'] = ('APK_SMOKE_EXISTING_ARTIFACTS_ONLY' if apk_smoke
+                                    else 'SOAK_DIAGNOSTIC_EXISTING_ARTIFACTS_ONLY')
+            phases = ('preflight','emulator_ready','installed_debug_artifact')
+            if soak_seconds is not None:
+                phases += ('gameplay_regression',)
+            self.progress.phases = tuple(x for x in self.progress.phases if x[0] in phases)
+            self.progress.goals = () if apk_smoke else (soak_seconds,)
+            self.progress.notice('STACKFACTORY | APK SMOKE | sem build, sem jogabilidade, sem anuncios'
+                                 if apk_smoke else
+                                 'STACKFACTORY | SOAK DIAGNOSTICO | sem build ou anuncios | '+duration(soak_seconds))
         else:
             self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
             self.progress.notice('Jogabilidade programada: ' + duration(sum(self.progress.goals)) +
@@ -635,7 +724,7 @@ class Gate:
         self.progress.begin('preflight')
         try:
             self.check_source()
-            if apk_smoke:
+            if individual:
                 self.debug_artifacts()
             else:
                 account_lab.firebase_command(self.root)
@@ -643,11 +732,11 @@ class Gate:
             self.progress.finish(False)
             raise
         self.progress.finish(True)
-        if not apk_smoke:
+        if not individual:
             self.step('automation_self_tests',lambda: self.self_tests())
             self.step('store_material_technical',lambda: store_audit(self.root))
             local = self.step('android_local',lambda: self.local_compliance(highest,reuse_local))
-        self.step('emulator_ready',lambda: self.prepare_device(wait_seconds,live,apk_smoke))
+        self.step('emulator_ready',lambda: self.prepare_device(wait_seconds,live,individual))
         self.check_device()
         if self.avd_identity() != self.avd_name:
             raise RuntimeError('O AVD mudou antes dos testes; nenhuma mudanca de rede sera feita.')
@@ -659,13 +748,15 @@ class Gate:
         primary = None
         try:
             self.set_network(('1','0'))
-            if not apk_smoke:
+            if not individual:
                 self.step('android_release_and_device',lambda: self.compliance(highest,local))
             self.step('installed_debug_artifact',self.install_and_verify)
-            if not apk_smoke:
+            if not individual:
                 self.step('firebase_auth_emulator',self.auth)
                 self.step('gameplay_regression',lambda: self.regression(extended))
                 self.step('store_debug_capture',self.capture)
+            elif soak_seconds is not None:
+                self.step('gameplay_regression',lambda: self.regression(False,only_seconds=soak_seconds))
         except BaseException as exc:
             primary = exc
             raise
@@ -682,11 +773,13 @@ class Gate:
                 # Python finally must not replace the actual failing step with cleanup error.
             finally:
                 self.save()
-        if apk_smoke:
-            self.summary['automation_status'] = 'APK_SMOKE_ONLY_PASSED'
+        if individual:
+            self.summary['automation_status'] = ('APK_SMOKE_ONLY_PASSED' if apk_smoke
+                                                else 'SOAK_DIAGNOSTIC_ONLY_PASSED')
             self.summary['elapsed_seconds'] = round(time.monotonic()-self.progress.start_time,2)
             self.save()
-            self.progress.notice('APK SMOKE APROVADO | artefatos existentes; nao certifica release.', 'ok')
+            self.progress.notice(('APK SMOKE' if apk_smoke else 'SOAK DIAGNOSTICO') +
+                                 ' APROVADO | artefatos existentes; nao certifica release.', 'ok')
             return
         if live:
             self.step('online_demo_and_analytics',self.online)
@@ -716,23 +809,26 @@ def main():
     p.add_argument('--extended',action='store_true',help='Also run 600s and 1800s gameplay regression (about 40 extra minutes)')
     p.add_argument('--wait-for-emulator',type=int,default=300,choices=range(30,901),metavar='SECONDS',
                    help='Wait 30-900 seconds for the named disposable AVD after local build (default: 300)')
+    p.add_argument('--soak-only',type=int,choices=(120,600,1800),metavar='SECONDS',
+                   help='Run one isolated offline gameplay duration using existing verified APKs; no release approval')
     p.add_argument('--apk-smoke',action='store_true',
                    help='Only reinstall/verify existing debug and test APKs on an isolated AVD; no build or release approval')
     p.add_argument('--reuse-local-report',type=Path,
                    help='Reuse a successful same-commit LOCAL_ONLY_PASSED report with all verified build hashes')
     args=p.parse_args()
-    if args.apk_smoke and (args.live or args.extended or args.reuse_local_report is not None
-                           or args.highest_used_version_code is not None):
-        p.error('--apk-smoke cannot be combined with release validation options')
+    if ((args.apk_smoke or args.soak_only is not None) and
+            (args.live or args.extended or args.reuse_local_report is not None
+             or args.highest_used_version_code is not None or (args.apk_smoke and args.soak_only is not None))):
+        p.error('Diagnostic modes cannot be combined with each other or release validation options')
     if os.name != 'nt':
         p.error('This device runner targets Windows PowerShell + Android SDK')
     root=Path(__file__).resolve().parents[2]
-    folder=root/'.qualitylab'/(('apk-smoke-' if args.apk_smoke else 'release-gate-')+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+    folder=root/'.qualitylab'/(('apk-smoke-' if args.apk_smoke else 'soak-diagnostic-' if args.soak_only else 'release-gate-')+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
     folder.mkdir(parents=True)
     gate=None
     try:
         gate=Gate(root,args.serial,folder)
-        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report,args.apk_smoke)
+        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report,args.apk_smoke,args.soak_only)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if gate:

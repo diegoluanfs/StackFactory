@@ -167,6 +167,28 @@ os APKs debug existentes, confere versão, hashes e runner e restaura a rede.
 O resultado `APK_SMOKE_ONLY_PASSED` não equivale à aprovação da release e não
 substitui os testes do commit atual. Não combine com `--live` ou `--extended`.
 
+#### Diagnóstico isolado de estabilidade (ANR)
+
+Se a regressão longa falhar, investigue primeiro o ANR; não converta uma
+execução interrompida em aprovação. O orquestrador grava o hash de cada
+log de pausa/partida que efetivamente passou. Em falha, tenta coletar o
+último ANR, eventos `am_anr` e registros `data_app_anr` do StackFactory
+sem reiniciar ou alterar o AVD, antes da restauração da rede.
+
+Para repetir **somente** uma partida em AVD descartável com os APKs debug
+existentes, sem build, Firebase ou anúncios:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --soak-only 1800
+```
+
+Valores aceitos: 120, 600 ou 1800 segundos. Os APKs e o runner são
+reinstalados e verificados, o AVD fica isolado durante o teste e o
+estado da rede é restaurado. O resultado `SOAK_DIAGNOSTIC_ONLY_PASSED`
+não certifica o commit ou a release e não reaproveita automaticamente
+resultados anteriores. Preserve os logs do teste original para investigar
+falhas; se código ou APK mudar, a release requer nova homologação.
+
 #### Reaproveitar a homologação local após uma falha do AVD
 
 A etapa local imprime `Evidencia local aprovada:` com o caminho de um
