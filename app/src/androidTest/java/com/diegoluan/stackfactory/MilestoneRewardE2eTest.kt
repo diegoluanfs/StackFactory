@@ -1,0 +1,370 @@
+package com.diegoluan.stackfactory
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.diegoluan.lumis.LumisIsolation
+import com.diegoluan.stackfactory.ads.AdConfig
+import com.diegoluan.stackfactory.ads.AdReleasePolicy
+import com.diegoluan.stackfactory.integration.DebugIntegrationMode
+import com.diegoluan.stackfactory.checkin.FiveDayCheckInRepository
+import com.diegoluan.stackfactory.checkin.MedalTier
+import com.diegoluan.stackfactory.game.GameUiTags
+import com.diegoluan.stackfactory.game.MilestoneFrame
+import com.diegoluan.stackfactory.game.MilestoneLabObservation
+import com.diegoluan.stackfactory.lumis.LumisRepository
+import com.diegoluan.stackfactory.telemetry.StackTelemetry
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.MobileAds
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * Opt-in, fresh disposable AVD only. Plays through actual board semantics and
+ * production collision code (debug lab, official demo ads only); observation is read-only. No direct score setters,
+ * test wallet credits, mocked callbacks, live ad clicks or Firebase login.
+ */
+@RunWith(AndroidJUnit4::class)
+class MilestoneRewardE2eTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val context get() = inst.targetContext
+    private val args get() = InstrumentationRegistry.getArguments()
+    private val walletName get() = LumisIsolation.localWallet(null)
+    private val checkIn get() = FiveDayCheckInRepository(context)
+    private val cards = listOf("Barra reforçada", "Seguro de precisão", "Câmera lenta", "Vida extra", "Escudo protetor", "Estudante")
+    private val milestones = listOf(39, 40, 74, 75, 99, 100)
+    private lateinit var day: String
+    private var onlineAds = false
+    private var taps = 0
+    private var skills = 0
+    private var adMarker = ""
+
+    private fun now() = SystemClock.elapsedRealtime()
+    private fun status(s: String) {
+        Log.i("SF_MILESTONE", s)
+        inst.sendStatus(2, Bundle().apply { putString("stream", "\nSF_MILESTONE $s\n") })
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+
+    private fun <T> main(action: () -> T): T {
+        var result: Result<T>? = null
+        inst.runOnMainSync { result = runCatching(action) }
+        return checkNotNull(result).getOrThrow()
+    }
+
+    private fun frame(): MilestoneFrame? = main { MilestoneLabObservation.read() }
+
+    @Suppress("DEPRECATION")
+    private fun networkAvailable(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
+    }
+    private fun guard() {
+        check(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) { "Debug build required" }
+        check(shell("getprop ro.kernel.qemu").trim() == "1") { "Dedicated Android emulator required" }
+        check(!StackTelemetry.isEnabled(context)) { "Use a clean emulator with optional telemetry disabled" }
+        check(FirebaseApp.getApps(context).isEmpty() || FirebaseAuth.getInstance().currentUser == null) {
+            "Firebase account active; use a disposable guest/offline installation"
+        }
+        check(!DebugIntegrationMode.firebase(context) && !DebugIntegrationMode.telemetry(context))
+        check(AdReleasePolicy.mode(context) == if (onlineAds) AdReleasePolicy.Mode.DEMO else AdReleasePolicy.Mode.OFF) {
+            "Unexpected ad mode: production is prohibited in debug"
+        }
+        if (onlineAds) {
+            check(AdRequest.Builder().build().isTestDevice(context)) { "AdMob test device not confirmed by SDK" }
+        } else {
+            check(!networkAvailable()) { "Disable all network interfaces for offline mode" }
+        }
+    }
+
+    private fun preflight() {
+        onlineAds = args.getString("adMobTestMode") == "true"
+        check(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+        check(shell("getprop ro.kernel.qemu").trim() == "1") { "Never run on a physical phone" }
+        // Debug policy deliberately never serves production units. Check the configured
+        // release IDs without making any live request, and exercise the SDK with demo units.
+        assertEquals("ca-app-pub-9294489692358309/1370783722", AdConfig.unit(AdReleasePolicy.Mode.PRODUCTION, AdConfig.Format.BANNER))
+        assertEquals("ca-app-pub-9294489692358309/6431538717", AdConfig.unit(AdReleasePolicy.Mode.PRODUCTION, AdConfig.Format.INTERSTITIAL))
+        assertEquals("ca-app-pub-9294489692358309/6331035166", AdConfig.unit(AdReleasePolicy.Mode.PRODUCTION, AdConfig.Format.REWARDED))
+        DebugIntegrationMode.configure(context, ads = onlineAds, telemetry = false, firebase = false)
+        if (onlineAds) {
+            assertEquals("ca-app-pub-3940256099942544/5224354917", AdConfig.unit(context, AdConfig.Format.REWARDED))
+            check(networkAvailable()) { "Online test mode requires network access" }
+            main {
+                val config = MobileAds.getRequestConfiguration().toBuilder()
+                    .setTestDeviceIds(listOf(AdRequest.DEVICE_ID_EMULATOR)).build()
+                MobileAds.setRequestConfiguration(config)
+            }
+        }
+        guard()
+        check(!File(context.filesDir, "sape-mode.txt").exists()) { "Remove renderer override; use the normal production engine" }
+        val initial = checkIn.current()
+        day = initial.dayKey
+        check(initial.bestScoreToday == 0 && initial.consecutiveDays == 0 && initial.todayMedal == MedalTier.NONE) {
+            "Use a clean disposable AVD; the test does not erase existing progress"
+        }
+        LumisRepository(context, walletName).use {
+            val wallet = it.snapshot(day)
+            check(wallet.balanceUnits == 0L && wallet.earnedTodayUnits == 0L && wallet.recentEvents.isEmpty()) {
+                "The local wallet must be empty before the test"
+            }
+        }
+        adMarker = "AD_SESSION_" + now()
+        Log.i("SF_MILESTONE", adMarker)
+        status("START local wallet; normal renderer; productionIdsConfigured=true demoAds=$onlineAds")
+    }
+
+    private fun waitFor(description: String, timeoutMs: Long = 30_000, predicate: () -> Boolean) {
+        val deadline = now() + timeoutMs
+        while (now() < deadline) {
+            if (predicate()) return
+            SystemClock.sleep(80)
+        }
+        error("Timed out: $description; frame=" + frame())
+    }
+
+    private fun present(matcher: SemanticsMatcher): Boolean =
+        compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    private fun menu() {
+        status("WAIT_MENU: debug lab only, no account or remote telemetry")
+        waitFor("isolated gameplay menu", 120_000) {
+            present(hasText("JOGAR") and hasClickAction())
+        }
+        guard()
+    }
+
+    private fun play() {
+        compose.onNode(hasText("JOGAR") and hasClickAction()).performScrollTo().performClick()
+        waitFor("board ready (grant notification permission on AVD if requested)", 90_000) {
+            frame()?.let { it.active && it.score == 0 } == true
+        }
+        compose.onNodeWithTag(GameUiTags.SCORE).assertTextEquals("0")
+    }
+
+    private fun selectSkill(preferPrecision: Boolean) {
+        val ordered = if (preferPrecision) cards else cards.reversed()
+        waitFor("free skill card") {
+            val selected = ordered.firstOrNull { present(hasText(it) and hasClickAction()) }
+            if (selected == null) false else {
+                compose.onNode(hasText(selected) and hasClickAction()).performClick()
+                skills++
+                true
+            }
+        }
+        waitFor("close skill dialog") { frame()?.skill == false }
+    }
+
+    /**
+     * Wait for a geometry observed in an actual submitted frame, then invoke
+     * the Board's real Compose accessibility click on the main thread.
+     * The renderer and placeBlock recheck readiness themselves.
+     */
+    private fun tapWhen(before: MilestoneFrame, condition: (MilestoneFrame) -> Boolean) {
+        val action = checkNotNull(compose.onNodeWithTag(GameUiTags.BOARD)
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val deadline = now() + 12_000
+        var acted = false
+        while (!acted && now() < deadline) {
+            acted = main {
+                val f = MilestoneLabObservation.read()
+                if (f != null && f.active && f.epoch == before.epoch && condition(f)) {
+                    check(action()) { "Board click rejected" }
+                    true
+                } else false
+            }
+            if (!acted) SystemClock.sleep(4)
+        }
+        check(acted) { "Could not align submitted block; previous=$before current=" + frame() }
+        taps++
+        waitFor("real collision processed", 8_000) { frame()?.epoch?.let { it != before.epoch } == true }
+    }
+
+    private fun advanceTo(target: Int) {
+        val deadline = now() + 360_000
+        while (now() < deadline) {
+            val f = frame() ?: error("Game observation lost")
+            if (f.score == target) {
+                compose.onNodeWithTag(GameUiTags.SCORE).assertTextEquals(target.toString())
+                return
+            }
+            check(!f.finished && f.score < target) { "Game over or unexpected score: $f" }
+            if (f.skill) {
+                selectSkill(true)
+            } else if (f.active) {
+                // Real placement timing, no altered clock or position. The
+                // tolerance is half a logical step plus subpixel rounding.
+                tapWhen(f) { abs(it.left - it.targetLeft.coerceIn(0f, (it.boardWidth - it.width).coerceAtLeast(0f))) <= it.step * 0.60f + 0.75f }
+            } else {
+                waitFor("game active or skill") { frame()?.let { it.active || it.skill || it.finished } == true }
+            }
+        }
+        error("Target $target not reached in time; frame=" + frame())
+    }
+
+    private fun verifyProgress(score: Int, replay: Boolean = false) {
+        guard()
+        val best = if (replay) maxOf(100, score) else score
+        val expectedTier = when {
+            best >= 100 -> MedalTier.GOLD
+            best >= 75 -> MedalTier.SILVER
+            best >= 40 -> MedalTier.BRONZE
+            else -> MedalTier.NONE
+        }
+        val expected = when (expectedTier) {
+            MedalTier.NONE -> 0L
+            MedalTier.BRONZE -> 10L
+            MedalTier.SILVER -> 20L
+            MedalTier.GOLD -> 30L
+        }
+        val current = checkIn.current()
+        assertEquals("Test crossed midnight", day, current.dayKey)
+        assertEquals("Daily best", best, current.bestScoreToday)
+        assertEquals("Daily medal", expectedTier, current.todayMedal)
+        assertEquals("Check-in count", if (expected > 0) 1 else 0, current.consecutiveDays)
+        LumisRepository(context, walletName).use { repo ->
+            val wallet = repo.snapshot(day)
+            assertEquals("Balance at score $score", expected, wallet.balanceUnits)
+            assertEquals("Earned today at score $score", expected, wallet.earnedTodayUnits)
+            val expectedIds = listOf("bronze", "silver", "gold").take((expected / 10L).toInt())
+                .map { "daily:$day:$it" }.toSet()
+            assertEquals("Ledger IDs", expectedIds, wallet.recentEvents.map { it.id }.toSet())
+            assertEquals("No duplicate or extra ledger rows", expectedIds.size, wallet.recentEvents.size)
+            assertTrue("Each upgrade adds exactly 10 centilumis", wallet.recentEvents.all { it.deltaUnits == 10L && it.dayKey == day })
+            status("CHECK replay=$replay score=$score tier=$expectedTier balanceUnits=$expected ledgerEntries=" + wallet.recentEvents.size)
+        }
+    }
+
+    private fun exitToMenu() {
+        if (frame()?.skill == true) selectSkill(true)
+        compose.onNodeWithTag(GameUiTags.HUD_MENU).performClick()
+        compose.onNodeWithTag(GameUiTags.EXIT_TITLE).assertIsDisplayed()
+        compose.onNodeWithTag(GameUiTags.EXIT_CONFIRM).performClick()
+        menu()
+    }
+
+    private fun assertWalletUi() {
+        compose.onNodeWithTag("sf_wallet_card").performScrollTo()
+        compose.onNodeWithTag("sf_wallet_balance", useUnmergedTree = true).assertTextEquals("0,30 LM")
+        compose.onNodeWithTag("sf_wallet_card").performClick()
+        compose.onNodeWithTag("sf_wallet_detail_balance").assertTextEquals("0,30 LM")
+        for (i in 0..2) {
+            compose.onNodeWithTag("sf_wallet_event_$i").performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("sf_wallet_event_3").assertDoesNotExist()
+        compose.onNodeWithTag("sf_wallet_close").performClick()
+    }
+
+    private fun adLogs(): String {
+        val raw = shell("logcat -d -v brief --pid=" + android.os.Process.myPid() + " -s SF_MILESTONE:I StackFactoryAds:D *:S")
+        check(raw.contains(adMarker)) { "Missing current ad session log marker" }
+        return raw.substringAfter(adMarker)
+    }
+
+    /** Miss intentionally through the ordinary game rules, only in the lab. */
+    private fun loseNaturally() {
+        val deadline = now() + 120_000
+        while (now() < deadline) {
+            val f = frame() ?: error("Board disappeared")
+            if (f.finished) return
+            if (f.skill) { selectSkill(false); continue }
+            if (!f.active) { SystemClock.sleep(60); continue }
+            // Seek non-overlap; if the tower is too wide, place off-centre
+            // at a board edge to narrow it before trying another miss.
+            tapWhen(f) {
+                val atEdge = it.left <= it.step * 1.5f ||
+                    it.boardWidth - it.right <= it.step * 1.5f
+                it.overlap <= -it.step * 2f ||
+                    (atEdge && it.overlap < it.width * 0.80f)
+            }
+        }
+        error("Did not reach game-over through real misses")
+    }
+
+    private fun rewardedRevive() {
+        guard()
+        waitFor("AdMob official demo rewarded creative load", 150_000) {
+            adLogs().contains("rewarded | loaded")
+        }
+        loseNaturally()
+        val lostScore = checkNotNull(frame()).score
+        val before = adLogs().countEvent("earned")
+        val showsBefore = adLogs().countEvent("shown")
+        guard()
+        compose.onNode(hasText("REVIVER COM ANÚNCIO") and hasClickAction()).performClick()
+        waitFor("real rewarded test ad shown", 45_000) { adLogs().countEvent("shown") == showsBefore + 1 }
+        status("TEST_AD_SHOWN: do not click on the creative; close only after reward is earned; never interact with a live ad")
+        waitFor("SDK onUserEarnedReward callback", 150_000) { adLogs().countEvent("earned") == before + 1 }
+        status("TEST_AD_EARNED: close the test creative manually if the SDK does not dismiss it")
+        waitFor("return to actual gameplay after rewarded ad dismissal", 120_000) {
+            frame()?.let { !it.finished && it.active && it.lives == 1 && it.score == lostScore } == true
+        }
+        assertEquals("Exactly one earned callback", before + 1, adLogs().countEvent("earned"))
+        verifyProgress(lostScore, replay = true)
+        status("REVIVE_OK scorePreserved=$lostScore lives=1 earnedCallbacks=1 walletUnchanged=true")
+    }
+
+    private fun String.countEvent(action: String): Int = lineSequence().count {
+        it.substringAfter("rewarded | ", "").substringBefore(" ").trim() == action
+    }
+
+    @Test fun playFortySeventyFiveAndOneHundred() {
+        assumeTrue("Opt-in lab: -e milestoneLab true", args.getString("milestoneLab") == "true")
+        preflight()
+        main { MilestoneLabObservation.enabled = true }
+        try {
+            ActivityScenario.launch(MilestoneLabActivity::class.java).use { scenario ->
+                menu()
+                play()
+                for (target in milestones) {
+                    advanceTo(target)
+                    verifyProgress(target)
+                }
+                exitToMenu()
+                assertWalletUi()
+                adMarker = "AD_SESSION_" + now()
+                Log.i("SF_MILESTONE", adMarker)
+                scenario.recreate()
+                menu()
+                assertWalletUi()
+                verifyProgress(100, replay = true)
+
+                play()
+                for (target in listOf(40, 75, 100)) {
+                    advanceTo(target)
+                    verifyProgress(target, replay = true)
+                }
+                if (onlineAds) rewardedRevive()
+                exitToMenu()
+                assertWalletUi()
+                verifyProgress(checkIn.current().bestScoreToday, replay = true)
+                status("PASS taps=$taps skills=$skills adsTestMode=$onlineAds balanceUnits=30 ledgerEntries=3")
+            }
+        } finally {
+            main { MilestoneLabObservation.enabled = false }
+        }
+    }
+}

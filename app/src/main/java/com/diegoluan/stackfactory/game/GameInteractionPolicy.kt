@@ -39,4 +39,5 @@ internal object GameUiTags {
     const val EXIT_CONFIRM = "sf_game_exit_confirm"
     const val RESTART = "sf_game_restart"
     const val BOARD = "sf_game_board"
+    const val SCORE = "sf_game_score"
 }

@@ -932,6 +932,25 @@ fun GameScreen(
             onSkillSelected(card.type.name)
         }
 
+        // Read-only observation for the opt-in instrumented lab. The release
+        // implementation is a compile-time-disabled stub; no game state is injected.
+        if (MilestoneLabObservation.enabled) {
+            MilestoneLabObservation.Observe {
+                val top = towerBlocks.last()
+                val active = GameInteractionPolicy.canPlay(gameOver, isPaused, pickingSkill, exitPending) &&
+                    (!sapeMode.productionGraphics || foreground)
+                val pose = if (dedicated) boardExchange.confirmedPosition(movementEpoch, true) else null
+                MilestoneFrame(
+                    score = score, epoch = movementEpoch, lives = lives, shield = shield,
+                    finished = gameOver, skill = pickingSkill, active = active && (!dedicated || pose != null),
+                    left = pose?.x ?: movingBlockX, width = movingBlockWidth,
+                    targetLeft = gameWidthPx / 2f + top.x - top.width / 2f,
+                    targetWidth = top.width, boardWidth = gameWidthPx,
+                    step = with(density) { movementSpeedDp.toPx() } * (if (slowBlocks > 0) 0.60f else 1f)
+                )
+            }
+        }
+
         /*
          * =====================================================
          * INTERFACE
@@ -984,6 +1003,7 @@ fun GameScreen(
                     Text(
                         text =
                             score.toString(),
+                        modifier = Modifier.testTag(GameUiTags.SCORE),
                         color = Color.White,
                         fontSize = 28.sp,
                         fontWeight =
