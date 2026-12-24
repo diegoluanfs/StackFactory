@@ -322,10 +322,21 @@ class Gate:
         self.check_source()
 
     def avd_identity(self):
-        name = self.device('emu','avd','name',timeout=5).splitlines()
-        if len(name) != 2 or name[-1].strip() != 'OK' or not name[0].strip():
-            raise RuntimeError('Nao foi possivel confirmar a identidade do AVD.')
-        return name[0].strip()
+        response = self.device('emu','avd','name',timeout=5)
+        # Windows ADB 37.0.1 can return CR CR LF (b'Pixel_9\r\r\nOK\r\r\n').
+        # Normalize only line endings; unexpected extra content still fails closed.
+        lines = re.sub(r'\r+\n', '\n', response).splitlines()
+        if (len(lines) != 2 or lines[1].strip() != 'OK'
+                or not re.fullmatch(r'[A-Za-z0-9_.-]+', lines[0].strip())
+                or lines[0].strip() == 'OK'):
+            raise RuntimeError('Nao foi possivel confirmar a identidade do AVD: resposta inesperada do console.')
+        name = lines[0].strip()
+        boot_name = self.device('shell','getprop','ro.boot.qemu.avd_name',timeout=5)
+        # Older emulators may not expose this optional property; otherwise both
+        # independent sources must agree before any network changes.
+        if boot_name and boot_name != name:
+            raise RuntimeError('Identidade do AVD diverge entre console e Android; nenhuma mudanca de rede sera feita.')
+        return name
 
     def wait_for_device(self, timeout, expected_avd=None, online=False, report_key='device_preflight'):
         deadline = time.monotonic()+timeout
@@ -409,6 +420,7 @@ class Gate:
         self.avd_name = identity
         self.summary['avd_name'] = identity
         self.save()
+        self.progress.notice(f'  AVD confirmado: {identity} ({self.serial})', 'ok')
         return dict(status='PASSED',serial=self.serial,target_state=report['target_state'])
 
     def compliance(self, highest, local):

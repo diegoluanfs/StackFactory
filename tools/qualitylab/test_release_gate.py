@@ -182,6 +182,48 @@ class DeviceInventoryTests(unittest.TestCase):
         gate.device.assert_not_called()
 
 
+class AvdIdentityTests(unittest.TestCase):
+    def gate(self):
+        gate = g.Gate.__new__(g.Gate)
+        gate.serial = 'emulator-5554'
+        gate.adb = 'adb'
+        gate.root = Path('.')
+        return gate
+
+    def test_actual_windows_adb_37_response(self):
+        gate = self.gate()
+        # Exact stdout reported by the Windows client, through the real cmd()
+        # decoding and stripping path rather than a pre-normalized fixture.
+        with patch.object(g.subprocess,'check_output',side_effect=[
+                b'Pixel_9\r\r\nOK\r\r\n', b'Pixel_9\r\n']) as run:
+            self.assertEqual(gate.avd_identity(),'Pixel_9')
+        self.assertEqual(run.call_args_list[0].args[0],
+                         ('adb','-s','emulator-5554','emu','avd','name'))
+        self.assertEqual(run.call_args_list[1].args[0],
+                         ('adb','-s','emulator-5554','shell','getprop','ro.boot.qemu.avd_name'))
+
+    def test_normal_line_endings_and_missing_optional_property(self):
+        for raw in (b'Pixel_9\nOK\n', b'Pixel_9\r\nOK\r\n'):
+            with self.subTest(raw=raw), patch.object(g.subprocess,'check_output',
+                    side_effect=[raw,b'\r\n']):
+                self.assertEqual(self.gate().avd_identity(),'Pixel_9')
+
+    def test_console_errors_and_ambiguous_names_are_rejected(self):
+        for raw in (b'Pixel_9\r\r\nKO: error', b'Pixel_9',
+                    b'OK\nOK', b'Pixel_9\n\nOK', b'Pixel_9\nOther\nOK',
+                    b'Pixel_9\nOK\nUnexpected', b'../other\nOK'):
+            with self.subTest(raw=raw), patch.object(g.subprocess,'check_output',return_value=raw) as run:
+                with self.assertRaisesRegex(RuntimeError,'resposta inesperada'):
+                    self.gate().avd_identity()
+                self.assertEqual(run.call_count,1)
+
+    def test_mismatched_boot_property_rejected(self):
+        with patch.object(g.subprocess,'check_output',side_effect=[
+                b'Pixel_9\r\r\nOK\r\r\n', b'Other_AVD\r\n']):
+            with self.assertRaisesRegex(RuntimeError,'Identidade do AVD diverge'):
+                self.gate().avd_identity()
+
+
 class LocalEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
