@@ -216,6 +216,85 @@ class QualityGameplayTest {
     @Test fun pauseRoundTripTouch() = verifyPauseRoundTrip(false)
     @Test fun pauseRoundTripSemantic() = verifyPauseRoundTrip(true)
 
+    // Use the actual menu actions, not pause/resume as an indirect exit route.
+    // Accessibility may report an old pause tag around a recomposition (or omit the
+    // pause overlay), but the enabled HUD menu action remains unambiguous.
+    private fun returnToMainMenu(rng: Random): String {
+        val deadline = now() + 20_000L
+        fun awaitNodes(reason: String, predicate: (List<Node>) -> Boolean): List<Node> {
+            while (now() < deadline) {
+                requireOffline()
+                val ns = nodes()
+                if (predicate(ns)) return ns
+                SystemClock.sleep(250)
+            }
+            describeScreen(reason)
+            error("Return to main menu failed ($reason)")
+        }
+        fun route(ns: List<Node>): Pair<String, Node>? {
+            // Do not tap through an unrequested modal or accept an unexplained navigation.
+            if (ns.hasTag(GameUiTags.EXIT_TITLE) || ns.has("Sair da partida?") || ns.has("JOGAR")) return null
+            if (ns.has("Fim de jogo")) {
+                val controls = ns.filter { it.enabled && it.text == "VOLTAR AO MENU" }
+                return (controls.filter { it.clickable }.singleOrNull()
+                    ?: controls.singleOrNull())?.let { "finished" to it }
+            }
+            if (ns.skillDialog()) return ns.tagged(GameUiTags.SKILL_MENU)?.let { "skill" to it }
+            return ns.tagged(GameUiTags.PAUSE_MENU)?.let { "pause" to it }
+                ?: ns.tagged(GameUiTags.HUD_MENU)?.let { "hud" to it }
+        }
+
+        val initial = awaitNodes("exit_control_missing") { route(it) != null }
+        val (origin, control) = checkNotNull(route(initial))
+        status("EXIT_REQUEST route=$origin")
+        tap(control, rng)
+        if (origin != "finished") {
+            // Only the explicitly requested exit confirmation may receive a touch.
+            // No retry of the HUD control: repeated toggles can undo a valid transition.
+            val dialog = awaitNodes("exit_confirmation_missing") { ns ->
+                (ns.hasTag(GameUiTags.EXIT_TITLE) || ns.has("Sair da partida?")) &&
+                    ns.tagged(GameUiTags.EXIT_CONFIRM) != null
+            }
+            tap(checkNotNull(dialog.tagged(GameUiTags.EXIT_CONFIRM)), rng)
+            status("EXIT_CONFIRM_TAPPED route=$origin")
+        }
+        awaitNodes("return_menu_failed") { ns ->
+            ns.exact("JOGAR") != null && !ns.hasTag(GameUiTags.BOARD) &&
+                !ns.hasTag(GameUiTags.EXIT_TITLE)
+        }
+        status("RETURN_MENU_CONFIRMED route=$origin")
+        return origin
+    }
+
+    /** Short, real UI regression before a soak: exercise exit from active and paused play. */
+    @Test fun returnMenuFromPlayingAndPaused() {
+        val rng = Random(42)
+        requireOffline()
+        check(shell("getprop ro.kernel.qemu").trim() == "1")
+        configureViewIds()
+        ActivityScenario.launch(GameplayLabActivity::class.java).use {
+            for (paused in listOf(false, true)) {
+                val origin = if (paused) "paused" else "playing"
+                waitMenu(rng)
+                tap(checkNotNull(nodes().exact("JOGAR")), rng)
+                val deadline = now() + 25_000L
+                while (now() < deadline && nodes().screen() != QualityPausePolicy.Screen.PLAYING) {
+                    requireOffline(); SystemClock.sleep(250)
+                }
+                awaitScreen(QualityPausePolicy.Screen.PLAYING, "exit_initial_board_$origin")
+                if (paused) {
+                    tap(checkNotNull(nodes().pauseControl()), rng)
+                    awaitScreen(QualityPausePolicy.Screen.PAUSED, "exit_pause")
+                }
+                val route = returnToMainMenu(rng)
+                check(if (paused) route == "pause" || route == "hud" else route == "hud") {
+                    "Unexpected exit route $route for $origin"
+                }
+                status("EXIT_ROUND_TRIP_CONFIRMED origin=$origin route=$route")
+            }
+        }
+    }
+
     /** Real offline UI captures: evidence for human review, never store-ready release images. */
     @Test fun captureStoreReview() {
         val requested = InstrumentationRegistry.getArguments().getString("sfCaptureRun")
@@ -486,26 +565,7 @@ class QualityGameplayTest {
                     status("FRAMESTATS_UNAVAILABLE ${e.javaClass.simpleName}")
                 }
             }
-            // Use only visible controls, including during return to menu.
-            // Never tap ad controls or unknown dialogs. Return is now a required assertion.
-            val exitDeadline=now()+20_000
-            while(now()<exitDeadline) {
-                requireOffline()
-                val ns=nodes()
-                if(ns.has("JOGAR")) break
-                val confirmExit=ns.tagged(GameUiTags.EXIT_CONFIRM) ?: ns.exact("Sair para o menu")
-                val back=if(ns.screen()==QualityPausePolicy.Screen.PAUSED) ns.tagged(GameUiTags.PAUSE_MENU) else ns.exact("VOLTAR AO MENU")
-                val skillDialog=ns.has("Escolha uma habilidade gratuita") || ns.any { it.text.startsWith("NÍVEL ") && it.text.endsWith(" ALCANÇADO!") }
-                val skill=if(skillDialog) cards.mapNotNull { name -> ns.firstOrNull { it.enabled && (it.text==name || (it.clickable && (it.text.startsWith("$name,") || it.text.startsWith("$name\n")))) } }.firstOrNull() else null
-                when {
-                    confirmExit!=null -> tap(confirmExit,rng)
-                    back!=null && (ns.screen()==QualityPausePolicy.Screen.FINISHED || ns.screen()==QualityPausePolicy.Screen.PAUSED) -> tap(back,rng)
-                    skill!=null -> tap(skill,rng)
-                    ns.screen()==QualityPausePolicy.Screen.PLAYING -> ns.pauseControl()?.let { tap(it,rng) }
-                }
-                SystemClock.sleep(400)
-            }
-            if(!nodes().has("JOGAR")) { describeScreen("return_menu_failed"); error("Return to main menu failed") }
+            returnToMainMenu(rng)
             shell("dumpsys gfxinfo $pkg reset")
             SystemClock.sleep(5_000)
             snapshot("RETURN_IDLE_5S")

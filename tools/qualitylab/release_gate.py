@@ -53,12 +53,40 @@ class GameplaySignalWatchdog:
         for line in lines:
             if line.startswith('SF_AUTO SCREEN_DIAGNOSTIC '):
                 self.failed=True
-                raise GameplaySignalFailure('Gameplay screen diagnostic reported failure; collecting evidence now')
+                reason=re.search(r'\breason=([a-z_]+)',line)
+                detail=reason[1] if reason else 'unknown'
+                raise GameplaySignalFailure(f'Gameplay screen diagnostic: {detail}; collecting evidence now')
             if line.startswith('SF_AUTO '):
                 self.last_signal=elapsed
         if elapsed-self.last_signal >= 90:
             self.failed=True
             raise GameplaySignalFailure('No gameplay evidence for 90s; collecting evidence now')
+
+
+def verify_menu_exit(log, smoke=False):
+    """Require an actual, ordered request, optional confirmation and verified menu."""
+    lines=log.splitlines()
+    events=[line for line in lines if line.startswith((
+        'SF_AUTO EXIT_REQUEST ', 'SF_AUTO EXIT_CONFIRM_TAPPED ',
+        'SF_AUTO RETURN_MENU_CONFIRMED ', 'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED '))]
+    def sequence(route):
+        expected=[f'SF_AUTO EXIT_REQUEST route={route}']
+        if route!='finished':
+            expected.append(f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}')
+        return expected+[f'SF_AUTO RETURN_MENU_CONFIRMED route={route}']
+    if smoke:
+        valid=any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
+            +sequence(route)+[f'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route={route}']
+            for route in ('hud','pause'))
+    else:
+        valid=any(events==sequence(route) for route in ('hud','pause','skill','finished'))
+        if valid:
+            counters=[i for i,line in enumerate(lines) if line.startswith('SF_AUTO COUNTS ')]
+            done=[i for i,line in enumerate(lines) if line=='SF_AUTO DONE']
+            valid=(len(counters)==len(done)==1 and
+                   counters[0]<lines.index(events[0])<lines.index(events[-1])<done[0])
+    if not valid:
+        raise RuntimeError('Missing or invalid verified return-to-menu sequence')
 
 
 def sha(data):
@@ -698,6 +726,12 @@ class Gate:
                     self.instrument(PREFIX+'game.'+renderer_class,method,timeout=120)
                     self.record_gameplay_check(label)
                 self.progress.notice('  Renderizador: ciclo de vida, pixels, toque e raster compartilhado validados.', 'ok')
+            label='returnMenuFromPlayingAndPaused'
+            probe_run=None
+            exit_smoke=self.instrument(cls,label,timeout=160)
+            verify_menu_exit(exit_smoke,smoke=True)
+            self.record_gameplay_check(label)
+            self.progress.notice('  Menu: saida da partida ativa e pausada confirmada.', 'ok')
             for method,via in round_trips:
                 label=method
                 probe_run=None
@@ -712,6 +746,7 @@ class Gate:
                 if f'SF_AUTO ANR_PROBE_READY run={probe_run}' not in log.splitlines():
                     raise RuntimeError('Timed gameplay did not activate the pre-ANR probe')
                 legacy.verify_regression(log,seconds)
+                verify_menu_exit(log)
                 captured=self.collect_probe(label,probe_run)
                 if any((sample.get('stall_ms') or 0)>=10_000 for sample in captured['samples'].values()):
                     raise GameplaySignalFailure('Pre-ANR probe observed at least 10s of unresponsiveness')
@@ -728,13 +763,17 @@ class Gate:
                 r'Input dispatching timed out|keyDispatchingTimedOut|ANR in '+re.escape(PACKAGE),
                 observed,re.I))
             progress=re.findall(r'SF_AUTO PROGRESS elapsed=(\d+)s',observed)
+            counts=re.findall(r'SF_AUTO COUNTS elapsedMs=(\d+)',observed)
+            screen=re.findall(r'SF_AUTO SCREEN_DIAGNOSTIC reason=([a-z_]+)',observed)
             self.summary['gameplay_failure'] = dict(
                 check=label, kind=('ANDROID_ANR' if is_anr else
                                    'GAMEPLAY_SIGNAL_FAILED' if isinstance(exc,GameplaySignalFailure) else
                                    'INSTRUMENTATION_OR_COVERAGE_FAILED'),
                 evidence=path.name if path.is_file() else None,
                 sha256=sha(raw) if raw else None,
-                last_reported_seconds=int(progress[-1]) if progress else None)
+                last_reported_seconds=int(progress[-1]) if progress else None,
+                reported_timed_elapsed_ms=int(counts[-1]) if counts else None,
+                screen_diagnostic_reason=screen[-1] if screen else None)
             self.progress.notice('  Capturando diagnosticos do Android antes de restaurar a rede.', 'attention')
             if probe_run is not None:
                 try:
@@ -748,7 +787,7 @@ class Gate:
                 self.capture_gameplay_diagnostics(label)
             except Exception as diagnostic_error:
                 self.summary['gameplay_diagnostic_error'] = type(diagnostic_error).__name__
-            if label.startswith('gameplay-'):
+            if label.startswith('gameplay-') or label=='returnMenuFromPlayingAndPaused':
                 # A killed host adb client need not terminate ActivityScenario on Android.
                 # Stop only this verified disposable AVD's target, after diagnostics, before
                 # restoring its network. Never clear app data or affect another device.

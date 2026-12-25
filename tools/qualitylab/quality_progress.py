@@ -160,6 +160,18 @@ class Progress:
                     changed = True
             if self._timed_observation(line, now):
                 changed = True
+            if self.goal is not None and self.timed_complete:
+                detail = None
+                if re.fullmatch(r'SF_AUTO EXIT_REQUEST route=(hud|pause|skill|finished)', line):
+                    detail = 'Retornando ao menu principal'
+                elif re.fullmatch(r'SF_AUTO EXIT_CONFIRM_TAPPED route=(hud|pause|skill)', line):
+                    detail = 'Saida confirmada; aguardando menu'
+                elif re.fullmatch(r'SF_AUTO RETURN_MENU_CONFIRMED route=(hud|pause|skill|finished)', line):
+                    detail = 'Menu confirmado; verificando resultado'
+                if detail is not None:
+                    self.substep = detail
+                    self.notice('  > ' + detail)
+                    changed = True
         self.render(force=changed)
 
     def auth_tick(self, executed, total):
@@ -192,7 +204,7 @@ class Progress:
             if self.observed is None:
                 detail = f'Preparando jogo {duration(self.goal)}'
             elif self.timed_complete:
-                detail = 'Duracao atingida; validando resultado'
+                detail = self.substep or 'Duracao atingida; validando resultado'
             elif now-self.observed_at > 20:
                 detail = f'{bar(self.observed,self.goal,8)} aguardando sinal do jogo'
             else:

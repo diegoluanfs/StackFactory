@@ -228,6 +228,15 @@ existentes, sem build adicional, Firebase ou anúncios:
 py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --soak-only 1800
 ```
 
+Antes da partida cronometrada, um teste curto também verifica a saída real
+da partida ativa e pausada. O retorno usa o botão MENU do HUD (ou a ação
+da pausa, habilidade ou fim de jogo), confirma o diálogo quando aplicável
+e exige o menu principal visível. Não alterna a pausa para tentar sair.
+A duração atingida é separada da saída confirmada; ambas são obrigatórias
+para aprovação. O progresso exibe a fase de retorno e o relatório de falha
+registra o motivo exato do diagnóstico e a duração efetivamente informada,
+sem confundir o último heartbeat com o tempo final da partida.
+
 Valores aceitos: 120, 600 ou 1800 segundos. Os APKs e o runner são
 reinstalados e verificados, o AVD fica isolado durante o teste e o
 estado da rede é restaurado. O resultado `SOAK_DIAGNOSTIC_ONLY_PASSED`
