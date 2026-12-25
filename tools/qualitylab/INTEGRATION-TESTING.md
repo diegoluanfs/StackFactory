@@ -229,7 +229,7 @@ py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-e
 ```
 
 Antes da partida cronometrada, um teste curto também verifica a saída real
-da partida ativa e pausada. O retorno usa o botão MENU do HUD (ou a ação
+da partida ativa, pausada, finalizada por perda de vidas e logo após reiniciar. O retorno usa o botão MENU do HUD (ou a ação
 da pausa, habilidade ou fim de jogo), confirma o diálogo quando aplicável
 e exige o menu principal visível. Não alterna a pausa para tentar sair.
 A duração atingida é separada da saída confirmada; ambas são obrigatórias
@@ -248,8 +248,16 @@ py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-e
 O `AlertDialog` usa uma janela Compose própria, por isso o título,
 cancelamento e confirmação exportam os IDs de acessibilidade nessa janela.
 O teste exige os três IDs antes de confirmar a saída, sem toque cego nem
-fallback de coordenadas. A evidência `EXIT_SMOKE_ONLY_PASSED` aprova somente
-essa navegação em partida ativa e pausada; não substitui o soak nem o gate
+fallback de coordenadas. A tela de fim de jogo também exporta IDs distintos
+para título, reinício e retorno ao menu. Após o último toque, a automação
+aguarda 1,5 s, exige duas observações consistentes do controle acionável
+separadas por pelo menos 350 ms e só então toca uma vez. Se a saída falhar,
+não tenta sair por outro caminho para mascarar a falha. O terceiro cenário
+atinge o fim de jogo com toques reais no tabuleiro (até 60 s), sem alterar
+pontuação ou vidas diretamente. O quarto repete o fim de jogo, toca no
+botão de reinício e chama imediatamente a rotina de saída, reproduzindo a
+transição que pode ocorrer no término da partida cronometrada. A evidência `EXIT_SMOKE_ONLY_PASSED` aprova somente
+essa navegação nos quatro cenários; não substitui o soak nem o gate
 completo. O AVD continua isolado e a rede original é restaurada.
 
 Valores aceitos: 120, 600 ou 1800 segundos. Os APKs e o runner são

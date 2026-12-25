@@ -1378,6 +1378,7 @@ fun GameScreen(
                             Text(
                                 text =
                                     "Fim de jogo",
+                                modifier = Modifier.testTag(GameUiTags.FINISHED_TITLE),
                                 color =
                                     textPrimary,
                                 fontSize = 26.sp,
@@ -1457,6 +1458,7 @@ fun GameScreen(
 
                             Button(
                                 enabled = !exitPending,
+                                modifier = Modifier.testTag(GameUiTags.FINISHED_RETRY),
                                 onClick = {
                                     leaveFinishedGame {
                                         restartGame(gameWidthPx)
@@ -1489,7 +1491,7 @@ fun GameScreen(
                             OutlinedButton(
                                 enabled = !exitPending,
                                 onClick = { leaveFinishedGame(onBackToMenu) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().testTag(GameUiTags.FINISHED_MENU),
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(
                                     width = 1.dp,

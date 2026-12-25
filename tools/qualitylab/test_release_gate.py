@@ -30,7 +30,11 @@ def menu_sequence(route='hud'):
 
 def menu_smoke_evidence():
     return '\n'.join(menu_sequence()+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
-        +menu_sequence('pause')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route=pause'])
+        +menu_sequence('pause')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route=pause',
+        'SF_AUTO EXIT_FINISHED_PLAYING','SF_AUTO EXIT_FINISHED_REACHED taps=8']
+        +menu_sequence('finished')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=finished route=finished',
+        'SF_AUTO EXIT_RESTART_PLAYING','SF_AUTO EXIT_RESTART_REACHED taps=9','SF_AUTO EXIT_RESTART_TAPPED']
+        +menu_sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=restarted route=hud'])
 
 
 def timed_evidence(extra):
@@ -528,7 +532,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
             if method=='automatedHumanLikePlay':
                 raise RuntimeError('Instrumentation did not prove 1/1 passed')
             (self.gate.folder/(method+'.log')).write_text('verified renderer test')
-            if method=='returnMenuFromPlayingAndPaused':
+            if method=='returnMenuFromAllExitScenarios':
                 return menu_smoke_evidence()
         self.gate.instrument=Mock(side_effect=instrument)
         self.gate.probe_smoke=Mock()
@@ -538,7 +542,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'Android ANR'):
             self.gate.regression(False,only_seconds=1800)
         self.assertNotIn('gameplay-1800s',self.gate.summary.get('gameplay_checks',{}))
-        self.assertEqual(set(self.gate.summary['gameplay_checks']),{method for _,method in g.RENDERER_CHECKS}|{'returnMenuFromPlayingAndPaused'})
+        self.assertEqual(set(self.gate.summary['gameplay_checks']),{method for _,method in g.RENDERER_CHECKS}|{'returnMenuFromAllExitScenarios'})
         self.gate.device.assert_called_once_with('shell','am','force-stop',g.PACKAGE,timeout=15)
         self.assertEqual(self.gate.summary['gameplay_diagnostic_error'],'OSError')
 
@@ -555,7 +559,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         def instrument(cls,method,extra=(),**kwargs):
             label=kwargs.get('label',method)
             (self.gate.folder/(label+'.log')).write_text('evidence')
-            if method=='returnMenuFromPlayingAndPaused':
+            if method=='returnMenuFromAllExitScenarios':
                 return menu_smoke_evidence()
             if extra:
                 return timed_evidence(extra)
@@ -598,15 +602,23 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         self.gate.probe_smoke=Mock()
         report=self.gate.regression(False,exit_only=True)
         self.gate.probe_smoke.assert_not_called()
-        self.gate.instrument.assert_called_once_with(g.PREFIX+'QualityGameplayTest','returnMenuFromPlayingAndPaused',timeout=160)
+        self.gate.instrument.assert_called_once_with(g.PREFIX+'QualityGameplayTest','returnMenuFromAllExitScenarios',timeout=300)
         self.assertEqual(report['seconds'],[])
-        self.assertEqual(set(self.gate.summary['gameplay_checks']),{'returnMenuFromPlayingAndPaused'})
+        self.assertEqual(set(self.gate.summary['gameplay_checks']),{'returnMenuFromAllExitScenarios'})
 
-    def test_menu_smoke_requires_both_active_and_paused_paths(self):
+    def test_menu_smoke_requires_all_four_paths(self):
         evidence=menu_smoke_evidence()
         g.verify_menu_exit(evidence,smoke=True)
         with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
             g.verify_menu_exit(evidence.split('SF_AUTO EXIT_REQUEST route=pause')[0],smoke=True)
+        for incomplete in (evidence.split('SF_AUTO EXIT_FINISHED_PLAYING')[0],
+                           evidence.replace('EXIT_FINISHED_REACHED taps=8','EXIT_FINISHED_REACHED taps=0'),
+                           evidence.replace('RETURN_MENU_CONFIRMED route=finished','RETURN_MENU_CONFIRMED route=hud'),
+                           evidence.replace('EXIT_FINISHED_PLAYING\n',''),
+                           evidence.split('SF_AUTO EXIT_RESTART_PLAYING')[0],
+                           evidence.replace('EXIT_RESTART_TAPPED\n','')):
+            with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
+                g.verify_menu_exit(incomplete,smoke=True)
 
     def test_menu_smoke_failure_blocks_timed_gameplay(self):
         def instrument(cls,method,*args,**kwargs):
@@ -618,7 +630,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         self.gate.device=Mock()
         with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
             self.gate.regression(False,only_seconds=120)
-        self.assertEqual(self.gate.summary['gameplay_failure']['check'],'returnMenuFromPlayingAndPaused')
+        self.assertEqual(self.gate.summary['gameplay_failure']['check'],'returnMenuFromAllExitScenarios')
         self.assertEqual(self.gate.instrument.call_count,len(g.RENDERER_CHECKS)+1)
 
     def test_watchdog_reacts_immediately_to_screen_failure(self):
@@ -643,7 +655,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
             (self.gate.folder/(label+'.log')).write_text('mock verified evidence')
             if label=='gameplay-1800s':
                 raise RuntimeError('unverified')
-            if method=='returnMenuFromPlayingAndPaused':
+            if method=='returnMenuFromAllExitScenarios':
                 return menu_smoke_evidence()
             if extra:
                 return timed_evidence(extra)
@@ -655,7 +667,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         with patch.object(v,'verify_round_trip'),patch.object(v,'verify_regression'),self.assertRaisesRegex(RuntimeError,'unverified'):
             self.gate.regression(True)
         checks=self.gate.summary['gameplay_checks']
-        self.assertEqual(set(checks),{'returnMenuFromPlayingAndPaused','pauseRoundTripTouch','pauseRoundTripSemantic','gameplay-120s','gameplay-600s'})
+        self.assertEqual(set(checks),{'returnMenuFromAllExitScenarios','pauseRoundTripTouch','pauseRoundTripSemantic','gameplay-120s','gameplay-600s'})
         self.assertTrue(all(x['status']=='PASSED' and len(x['sha256'])==64 for x in checks.values()))
 
 
@@ -791,10 +803,12 @@ class VisualProgressTests(unittest.TestCase):
             self.assertIn(detail,self.stream.getvalue())
         self.assertEqual(self.progress.finished_goals,set())
 
-    def test_exit_smoke_displays_two_scenarios_without_timed_goal(self):
-        self.progress.job('returnMenuFromPlayingAndPaused')
+    def test_exit_smoke_displays_four_scenarios_without_timed_goal(self):
+        self.progress.job('returnMenuFromAllExitScenarios')
         self.progress.tick(1,menu_smoke_evidence().splitlines())
-        for detail in ('Dialogo de saida localizado','Saida ativa validada (1/2)','Saida pausada validada (2/2)'):
+        for detail in ('Dialogo de saida localizado','Saida ativa validada (1/4)','Saida pausada validada (2/4)',
+                       'Jogando ate o fim de jogo','Fim de jogo observado','Saida apos fim de jogo validada (3/4)',
+                       'Reiniciando partida; validando transicao','Saida apos reinicio validada (4/4)'):
             self.assertIn(detail,self.stream.getvalue())
         self.assertEqual(self.progress.finished_goals,set())
 

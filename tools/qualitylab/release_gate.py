@@ -68,7 +68,8 @@ def verify_menu_exit(log, smoke=False):
     lines=log.splitlines()
     events=[line for line in lines if line.startswith((
         'SF_AUTO EXIT_REQUEST ', 'SF_AUTO EXIT_DIALOG_VISIBLE ', 'SF_AUTO EXIT_CONFIRM_TAPPED ',
-        'SF_AUTO RETURN_MENU_CONFIRMED ', 'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED '))]
+        'SF_AUTO RETURN_MENU_CONFIRMED ', 'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED ',
+        'SF_AUTO EXIT_FINISHED_', 'SF_AUTO EXIT_RESTART_'))]
     def sequence(route):
         expected=[f'SF_AUTO EXIT_REQUEST route={route}']
         if route!='finished':
@@ -76,8 +77,14 @@ def verify_menu_exit(log, smoke=False):
                          f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}'))
         return expected+[f'SF_AUTO RETURN_MENU_CONFIRMED route={route}']
     if smoke:
-        valid=any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
-            +sequence(route)+[f'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route={route}']
+        finished=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]*',line)]
+        restarted=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]*',line)]
+        valid=len(finished)==len(restarted)==1 and any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
+            +sequence(route)+[f'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route={route}',
+            'SF_AUTO EXIT_FINISHED_PLAYING',finished[0]]+sequence('finished')
+            +['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=finished route=finished',
+            'SF_AUTO EXIT_RESTART_PLAYING',restarted[0],'SF_AUTO EXIT_RESTART_TAPPED']
+            +sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=restarted route=hud']
             for route in ('hud','pause'))
     else:
         valid=any(events==sequence(route) for route in ('hud','pause','skill','finished'))
@@ -716,7 +723,7 @@ class Gate:
         cls=PREFIX+'QualityGameplayTest'
         round_trips=[] if exit_only or only_seconds is not None else [('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')]
         durations=() if exit_only else ((only_seconds,) if only_seconds is not None else ((120,600,1800) if extended else (120,)))
-        label='returnMenuFromPlayingAndPaused' if exit_only else 'responsiveness-probe-smoke'
+        label='returnMenuFromAllExitScenarios' if exit_only else 'responsiveness-probe-smoke'
         probe_run=None if exit_only else uuid.uuid4().hex[:16]
         try:
             if not exit_only:
@@ -730,12 +737,12 @@ class Gate:
                     self.instrument(PREFIX+'game.'+renderer_class,method,timeout=120)
                     self.record_gameplay_check(label)
                 self.progress.notice('  Renderizador: ciclo de vida, pixels, toque e raster compartilhado validados.', 'ok')
-            label='returnMenuFromPlayingAndPaused'
+            label='returnMenuFromAllExitScenarios'
             probe_run=None
-            exit_smoke=self.instrument(cls,label,timeout=160)
+            exit_smoke=self.instrument(cls,label,timeout=300)
             verify_menu_exit(exit_smoke,smoke=True)
             self.record_gameplay_check(label)
-            self.progress.notice('  Menu: saida da partida ativa e pausada confirmada.', 'ok')
+            self.progress.notice('  Menu: saida ativa, pausada, fim de jogo e apos reinicio confirmadas.', 'ok')
             for method,via in round_trips:
                 label=method
                 probe_run=None
@@ -791,7 +798,7 @@ class Gate:
                 self.capture_gameplay_diagnostics(label)
             except Exception as diagnostic_error:
                 self.summary['gameplay_diagnostic_error'] = type(diagnostic_error).__name__
-            if label.startswith('gameplay-') or label=='returnMenuFromPlayingAndPaused':
+            if label.startswith('gameplay-') or label=='returnMenuFromAllExitScenarios':
                 # A killed host adb client need not terminate ActivityScenario on Android.
                 # Stop only this verified disposable AVD's target, after diagnostics, before
                 # restoring its network. Never clear app data or affect another device.
@@ -888,7 +895,7 @@ class Gate:
             self.progress.goals = (soak_seconds,) if soak_seconds is not None else ()
             self.progress.notice('STACKFACTORY | APK SMOKE | sem build, sem jogabilidade, sem anuncios'
                                  if apk_smoke else
-                                 'STACKFACTORY | MENU SMOKE | somente saida de partida ativa e pausada, sem anuncios'
+                                 'STACKFACTORY | MENU SMOKE | saidas ativa, pausada, fim de jogo e apos reinicio, sem anuncios'
                                  if exit_smoke else
                                  'STACKFACTORY | SOAK DIAGNOSTICO | sem build ou anuncios | '+duration(soak_seconds))
         else:
@@ -991,7 +998,7 @@ def main():
     p.add_argument('--apk-smoke',action='store_true',
                    help='Only reinstall/verify existing debug and test APKs on an isolated AVD; no build or release approval')
     p.add_argument('--exit-smoke',action='store_true',
-                   help='Only verify the live exit-dialog UI on existing offline debug APKs; no timed gameplay or release approval')
+                   help='Verify active, paused, naturally finished and restarted exits on existing offline debug APKs; no timed gameplay or release approval')
     p.add_argument('--reuse-local-report',type=Path,
                    help='Reuse a successful same-commit LOCAL_ONLY_PASSED report with all verified build hashes')
     args=p.parse_args()

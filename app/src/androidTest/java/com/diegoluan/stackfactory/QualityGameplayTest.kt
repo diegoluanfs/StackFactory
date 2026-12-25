@@ -234,18 +234,39 @@ class QualityGameplayTest {
         fun route(ns: List<Node>): Pair<String, Node>? {
             // Do not tap through an unrequested modal or accept an unexplained navigation.
             if (ns.hasTag(GameUiTags.EXIT_TITLE) || ns.has("Sair da partida?") || ns.has("JOGAR")) return null
-            if (ns.has("Fim de jogo")) {
-                val controls = ns.filter { it.enabled && it.text == "VOLTAR AO MENU" }
-                return (controls.filter { it.clickable }.singleOrNull()
-                    ?: controls.singleOrNull())?.let { "finished" to it }
+            if (ns.has("Fim de jogo") || ns.hasTag(GameUiTags.FINISHED_TITLE)) {
+                // The title and the two distinct actionable IDs must describe the same overlay.
+                // A stale finished tree may coexist briefly with a just-restarted active board.
+                val menu = ns.tagged(GameUiTags.FINISHED_MENU)
+                return if (ns.hasTag(GameUiTags.FINISHED_TITLE) &&
+                    ns.tagged(GameUiTags.FINISHED_RETRY) != null &&
+                    ns.tagged(GameUiTags.HUD_MENU) == null && ns.pauseControl() == null && menu != null
+                ) "finished" to menu else null
             }
             if (ns.skillDialog()) return ns.tagged(GameUiTags.SKILL_MENU)?.let { "skill" to it }
             return ns.tagged(GameUiTags.PAUSE_MENU)?.let { "pause" to it }
                 ?: ns.tagged(GameUiTags.HUD_MENU)?.let { "hud" to it }
         }
 
-        val initial = awaitNodes("exit_control_missing") { route(it) != null }
+        // Leave the previous physical input (including restart) time to settle.
+        // Then require two consistent, separated observations of the exact actionable control.
+        // Never retry after sending the exit tap: a wrong navigation must remain a failure.
+        SystemClock.sleep(1_500)
+        var candidate: Pair<String, Node>? = null
+        var observedAt = 0L
+        val initial = awaitNodes("exit_control_missing") { ns ->
+            val current = route(ns)
+            if (current != null && candidate == current && now() - observedAt >= 350L) true
+            else {
+                if (current != candidate) {
+                    candidate = current
+                    observedAt = now()
+                }
+                false
+            }
+        }
         val (origin, control) = checkNotNull(route(initial))
+        status("EXIT_TARGET route=$origin tag=${control.tag} bounds=${control.bounds.toShortString()}")
         status("EXIT_REQUEST route=$origin")
         tap(control, rng)
         if (origin != "finished") {
@@ -270,15 +291,14 @@ class QualityGameplayTest {
         return origin
     }
 
-    /** Short, real UI regression before a soak: exercise exit from active and paused play. */
-    @Test fun returnMenuFromPlayingAndPaused() {
+    /** Short, real UI regression before any soak: active, paused, naturally finished and immediately after a real restart. */
+    @Test fun returnMenuFromAllExitScenarios() {
         val rng = Random(42)
         requireOffline()
         check(shell("getprop ro.kernel.qemu").trim() == "1")
         configureViewIds()
         ActivityScenario.launch(GameplayLabActivity::class.java).use {
-            for (paused in listOf(false, true)) {
-                val origin = if (paused) "paused" else "playing"
+            for (origin in listOf("playing", "paused", "finished", "restarted")) {
                 waitMenu(rng)
                 tap(checkNotNull(nodes().exact("JOGAR")), rng)
                 val deadline = now() + 25_000L
@@ -286,14 +306,52 @@ class QualityGameplayTest {
                     requireOffline(); SystemClock.sleep(250)
                 }
                 awaitScreen(QualityPausePolicy.Screen.PLAYING, "exit_initial_board_$origin")
-                if (paused) {
+                if (origin == "paused") {
                     tap(checkNotNull(nodes().pauseControl()), rng)
                     awaitScreen(QualityPausePolicy.Screen.PAUSED, "exit_pause")
+                } else if (origin == "finished" || origin == "restarted") {
+                    // Reach game over through normal touch input; no score/life/state mutation.
+                    val phase = if (origin == "finished") "EXIT_FINISHED" else "EXIT_RESTART"
+                    status("${phase}_PLAYING")
+                    val finishDeadline = now() + 60_000L
+                    var touches = 0
+                    var finished = false
+                    while (now() < finishDeadline) {
+                        requireOffline()
+                        val ns = nodes()
+                        if (ns.hasTag(GameUiTags.FINISHED_TITLE) &&
+                            ns.tagged(GameUiTags.FINISHED_MENU) != null &&
+                            ns.tagged(GameUiTags.FINISHED_RETRY) != null) {
+                            finished = true
+                            break
+                        }
+                        val board = ns.board()
+                        if (board != null && ns.screen() == QualityPausePolicy.Screen.PLAYING) {
+                            tap(board, rng, board = true)
+                            touches++
+                        }
+                        SystemClock.sleep(500)
+                    }
+                    if (!finished || touches == 0) {
+                        describeScreen("exit_finished_not_reached")
+                        error("Natural game over not observed after $touches board touches")
+                    }
+                    status("${phase}_REACHED taps=$touches")
+                    if (origin == "restarted") {
+                        // Reproduce the boundary of a soak ending just after a retry tap.
+                        // Do not wait for a fresh active board here: the shared exit routine
+                        // must settle the previous input and reject a stale finished route.
+                        val retry = checkNotNull(nodes().tagged(GameUiTags.FINISHED_RETRY))
+                        tap(retry, rng)
+                        status("EXIT_RESTART_TAPPED")
+                    }
                 }
                 val route = returnToMainMenu(rng)
-                check(if (paused) route == "pause" || route == "hud" else route == "hud") {
-                    "Unexpected exit route $route for $origin"
-                }
+                check(when (origin) {
+                    "paused" -> route == "pause" || route == "hud"
+                    "finished" -> route == "finished"
+                    else -> route == "hud"
+                }) { "Unexpected exit route $route for $origin" }
                 status("EXIT_ROUND_TRIP_CONFIRMED origin=$origin route=$route")
             }
         }
@@ -456,7 +514,7 @@ class QualityGameplayTest {
                     nodeReads++
                     nodeMillis += nodeDuration
                     nodeMaxMillis = maxOf(nodeMaxMillis, nodeDuration)
-                    val retry = ns.exact("JOGAR NOVAMENTE")
+                    val retry = ns.tagged(GameUiTags.FINISHED_RETRY)
                     val resume = ns.resumeControl()
                     val skillDialog = ns.skillDialog()
                     val available = if (skillDialog) cards.mapNotNull { name -> ns.firstOrNull { it.enabled && (it.text == name || (it.clickable && it.text.startsWith("$name,")) || (it.clickable && it.text.startsWith("$name\n"))) } } else emptyList()

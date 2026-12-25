@@ -160,7 +160,7 @@ class Progress:
                     changed = True
             if self._timed_observation(line, now):
                 changed = True
-            if self.job_name == 'returnMenuFromPlayingAndPaused' or (self.goal is not None and self.timed_complete):
+            if self.job_name == 'returnMenuFromAllExitScenarios' or (self.goal is not None and self.timed_complete):
                 detail = None
                 if re.fullmatch(r'SF_AUTO EXIT_REQUEST route=(hud|pause|skill|finished)', line):
                     detail = 'Retornando ao menu principal'
@@ -170,8 +170,21 @@ class Progress:
                     detail = 'Saida confirmada; aguardando menu'
                 elif re.fullmatch(r'SF_AUTO RETURN_MENU_CONFIRMED route=(hud|pause|skill|finished)', line):
                     detail = 'Menu confirmado; verificando resultado'
-                elif re.fullmatch(r'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=(playing|paused) route=(hud|pause)', line):
-                    detail = 'Saida ativa validada (1/2)' if 'origin=playing' in line else 'Saida pausada validada (2/2)'
+                elif line == 'SF_AUTO EXIT_FINISHED_PLAYING':
+                    detail = 'Jogando ate o fim de jogo'
+                elif re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]*', line):
+                    detail = 'Fim de jogo observado'
+                elif line == 'SF_AUTO EXIT_RESTART_PLAYING':
+                    detail = 'Jogando ate o fim para testar reinicio'
+                elif re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]*', line):
+                    detail = 'Fim de jogo observado antes do reinicio'
+                elif line == 'SF_AUTO EXIT_RESTART_TAPPED':
+                    detail = 'Reiniciando partida; validando transicao'
+                elif re.fullmatch(r'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=(playing|paused|finished|restarted) route=(hud|pause|finished)', line):
+                    detail = ('Saida ativa validada (1/4)' if 'origin=playing' in line else
+                              'Saida pausada validada (2/4)' if 'origin=paused' in line else
+                              'Saida apos fim de jogo validada (3/4)' if 'origin=finished' in line else
+                              'Saida apos reinicio validada (4/4)')
                 if detail is not None:
                     self.substep = detail
                     self.notice('  > ' + detail)
