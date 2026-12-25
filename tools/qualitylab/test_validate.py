@@ -33,16 +33,20 @@ class ParserTests(unittest.TestCase):
     def test_wrong_count(self): self.assertRaises(RuntimeError,v.verify_instrument,self.good,3)
     def test_pause_markers(self):
         good='SF_AUTO ROUND_TRIP_CONFIRMED via=touch cycle=1\nSF_AUTO ROUND_TRIP_CONFIRMED via=touch cycle=2\nSF_AUTO PAUSE_TEST_DONE via=touch\n'; v.verify_round_trip(good,'touch'); self.assertRaises(RuntimeError,v.verify_round_trip,good,'semantic'); self.assertRaises(RuntimeError,v.verify_round_trip,good.replace('cycle=2','cycle=1'),'touch')
-    def regression(self, interrupted=0):
-        requests=2+interrupted
-        events=''
-        for i in range(1,requests+1):
+    def regression(self, interrupted=0, *, sequence=None, seconds=120):
+        outcomes=([False]*interrupted+[True]*2) if sequence is None else sequence
+        events='SF_AUTO PAUSE_POLICY_SMOKE_OK\n'
+        resumes=cancelled=0
+        for i,completed in enumerate(outcomes,1):
             events+=f'SF_AUTO PAUSE_REQUEST count={i} via=visible_control tag=sf_game_pause\n'
-            if i<=interrupted:
-                events+=f'SF_AUTO PAUSE_INTERRUPTED reason=FINISHED_BEFORE_ACK count={i} attempt={i}\n'
+            if completed:
+                resumes+=1
+                events+=f'SF_AUTO PAUSE_VISIBLE count={i}\nSF_AUTO RESUME_CONFIRMED count={resumes}\n'
             else:
-                events+=f'SF_AUTO PAUSE_VISIBLE count={i}\nSF_AUTO RESUME_CONFIRMED count={i-interrupted}\n'
-        return events+f'SF_AUTO COUNTS elapsedMs=120101 taps=80 restarts=3 skills=0 resumes=2\nSF_AUTO COVERAGE pauseRequests={requests} resumes=2 skills=0 pauseInterrupted={interrupted}\nSF_AUTO DONE\n'
+                cancelled+=1
+                events+=f'SF_AUTO PAUSE_INTERRUPTED reason=FINISHED_BEFORE_ACK count={cancelled} attempt={i}\n'
+        return events+f'SF_AUTO COUNTS elapsedMs={seconds*1000+101} taps=80 restarts=3 skills=0 resumes={resumes}\nSF_AUTO COVERAGE pauseRequests={len(outcomes)} resumes={resumes} skills=0 pauseInterrupted={cancelled}\nSF_AUTO DONE\n'
+
     def test_regression_coverage(self):
         good=self.regression(); v.verify_regression(good,120)
         for bad in (good.replace('pauseRequests=2','pauseRequests=3'),good.replace('SF_AUTO DONE',''),good.replace('RESUME_CONFIRMED count=2','RESUME_CONFIRMED count=1'),good.replace('resumes=2','resumes=1')):
@@ -54,6 +58,30 @@ class ParserTests(unittest.TestCase):
             self.assertRaises(RuntimeError,v.verify_regression,bad,120)
         v.verify_regression(self.regression(3),120)
         self.assertRaises(RuntimeError,v.verify_regression,self.regression(4),120)
+
+    def test_long_regression_accepts_verified_separated_interruptions(self):
+        outcomes=[True]*14
+        for i in (12,8,4,1): outcomes.insert(i,False)
+        good=self.regression(sequence=outcomes,seconds=1800)
+        v.verify_regression(good,1800)
+        self.assertRaisesRegex(RuntimeError,'Incomplete duration or pause coverage',
+                               v.verify_regression,self.regression(sequence=[True]*13,seconds=1800),1800)
+
+    def test_long_regression_rejects_consecutive_interruptions_even_after_recovery(self):
+        bad=self.regression(sequence=[True]*4+[False]*4+[True]*10,seconds=1800)
+        self.assertRaisesRegex(RuntimeError,'consecutive interrupted',v.verify_regression,bad,1800)
+
+    def test_long_regression_rejects_excess_total_interruption_even_when_separated(self):
+        bad=self.regression(sequence=[False,True]*8+[True]*6,seconds=1800)
+        self.assertRaisesRegex(RuntimeError,'Incomplete duration or pause coverage',v.verify_regression,bad,1800)
+
+    def test_policy_smoke_evidence_and_duration_scaled_minimum(self):
+        for seconds,minimum in ((120,2),(600,4),(1800,14)):
+            with self.subTest(seconds=seconds):
+                valid=self.regression(sequence=[True]*minimum,seconds=seconds)
+                v.verify_regression(valid,seconds)
+                self.assertRaises(RuntimeError,v.verify_regression,valid.replace('SF_AUTO PAUSE_POLICY_SMOKE_OK',''),seconds)
+                self.assertRaises(RuntimeError,v.verify_regression,self.regression(sequence=[True]*(minimum-1),seconds=seconds),seconds)
 
     def test_skill_before_ack_requires_real_round_trips(self):
         good=self.regression(1).replace('FINISHED_BEFORE_ACK','SKILL_BEFORE_ACK')

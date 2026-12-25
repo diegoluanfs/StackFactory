@@ -64,6 +64,7 @@ class Progress:
         self.timed_complete = False
         self.substep = None
         self.last_render = None
+        self.last_checkpoint = 0
         self.line_width = 0
 
     def clear(self):
@@ -111,6 +112,7 @@ class Progress:
         self.timed_complete = False
         self.substep = None
         self.last_render = None
+        self.last_checkpoint = 0
         self.notice('  > ' + title)
         self.render(force=True)
 
@@ -160,6 +162,27 @@ class Progress:
                     changed = True
             if self._timed_observation(line, now):
                 changed = True
+            if (self.job_name == 'returnMenuFromAllExitScenarios' or self.goal is not None) and line == 'SF_AUTO PAUSE_POLICY_SMOKE_OK':
+                self.notice('  Politica de pausas: cenarios de retries e cobertura validados.', 'ok')
+                changed = True
+            if self.goal is not None:
+                checkpoint = re.fullmatch(r'SF_AUTO PROGRESS elapsed=(\d+)s taps=(\d+) restarts=(\d+) skills=(\d+)', line)
+                if checkpoint and self.observed == int(checkpoint[1]) and self.observed-self.last_checkpoint >= 60:
+                    self.last_checkpoint = self.observed
+                    self.notice(f'  Jogo {duration(self.observed)}/{duration(self.goal)} | '
+                                f'restam ~{duration(self.goal-self.observed)} | '
+                                f'{checkpoint[2]} toques | {checkpoint[3]} reinicios')
+                    changed = True
+                interrupted = re.fullmatch(r'SF_AUTO PAUSE_INTERRUPTED reason=(FINISHED_BEFORE_ACK|SKILL_BEFORE_ACK) count=(\d+) attempt=(\d+)', line)
+                resumed = re.fullmatch(r'SF_AUTO RESUME_CONFIRMED count=(\d+)', line)
+                if interrupted:
+                    reason = 'fim de jogo' if interrupted[1]=='FINISHED_BEFORE_ACK' else 'habilidade'
+                    self.notice(f'  Pausa #{interrupted[3]} interrompida por {reason}; '
+                                f'{interrupted[2]} interrupcoes registradas (nao contam como sucesso).', 'attention')
+                    changed = True
+                elif resumed:
+                    self.notice(f'  Pausa e retomada confirmadas: {resumed[1]} ciclo(s).', 'ok')
+                    changed = True
             if self.job_name == 'returnMenuFromAllExitScenarios' or (self.goal is not None and self.timed_complete):
                 detail = None
                 if re.fullmatch(r'SF_AUTO EXIT_REQUEST route=(hud|pause|skill|finished)', line):

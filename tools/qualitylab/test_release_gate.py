@@ -29,7 +29,7 @@ def menu_sequence(route='hud'):
 
 
 def menu_smoke_evidence():
-    return '\n'.join(menu_sequence()+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
+    return '\n'.join(['SF_AUTO PAUSE_POLICY_SMOKE_OK']+menu_sequence()+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
         +menu_sequence('pause')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route=pause',
         'SF_AUTO EXIT_FINISHED_PLAYING','SF_AUTO EXIT_FINISHED_REACHED taps=8']
         +menu_sequence('finished')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=finished route=finished',
@@ -38,7 +38,7 @@ def menu_smoke_evidence():
 
 
 def timed_evidence(extra):
-    return '\n'.join(['SF_AUTO ANR_PROBE_READY run='+extra[extra.index('sfAnrRun')+1],
+    return '\n'.join(['SF_AUTO PAUSE_POLICY_SMOKE_OK','SF_AUTO ANR_PROBE_READY run='+extra[extra.index('sfAnrRun')+1],
                       'SF_AUTO COUNTS elapsedMs=120000']+menu_sequence()+['SF_AUTO DONE'])
 
 
@@ -609,6 +609,8 @@ class GameplayDiagnosticsTests(unittest.TestCase):
     def test_menu_smoke_requires_all_four_paths(self):
         evidence=menu_smoke_evidence()
         g.verify_menu_exit(evidence,smoke=True)
+        with self.assertRaisesRegex(RuntimeError,'pause policy smoke'):
+            g.verify_menu_exit(evidence.replace('SF_AUTO PAUSE_POLICY_SMOKE_OK',''),smoke=True)
         with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
             g.verify_menu_exit(evidence.split('SF_AUTO EXIT_REQUEST route=pause')[0],smoke=True)
         for incomplete in (evidence.split('SF_AUTO EXIT_FINISHED_PLAYING')[0],
@@ -628,7 +630,7 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         self.gate.probe_smoke=Mock()
         self.gate.capture_gameplay_diagnostics=Mock()
         self.gate.device=Mock()
-        with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
+        with self.assertRaisesRegex(RuntimeError,'pause policy smoke'):
             self.gate.regression(False,only_seconds=120)
         self.assertEqual(self.gate.summary['gameplay_failure']['check'],'returnMenuFromAllExitScenarios')
         self.assertEqual(self.gate.instrument.call_count,len(g.RENDERER_CHECKS)+1)
@@ -781,6 +783,20 @@ class VisualProgressTests(unittest.TestCase):
         self.progress.tick(105,[])
         self.assertIn('aguardando sinal do jogo',self.stream.getvalue())
         self.assertEqual(self.progress.observed,45)
+
+    def test_persistent_gameplay_checkpoint_and_pause_outcomes(self):
+        self.progress.job('Partida',1800)
+        self.progress.tick(0,['SF_AUTO PAUSE_POLICY_SMOKE_OK','SF_AUTO TIMED_BEGIN seconds=1800'])
+        self.clock.return_value = 65
+        self.progress.tick(65,['SF_AUTO PROGRESS elapsed=65s taps=51 restarts=7 skills=0',
+                               'SF_AUTO PAUSE_INTERRUPTED reason=FINISHED_BEFORE_ACK count=4 attempt=15',
+                               'SF_AUTO RESUME_CONFIRMED count=11'])
+        result=self.stream.getvalue()
+        self.assertIn('Jogo 01:05/30:00 | restam ~28:55 | 51 toques | 7 reinicios',result)
+        self.assertIn('Pausa #15 interrompida por fim de jogo',result)
+        self.assertIn('Pausa e retomada confirmadas: 11 ciclo(s)',result)
+        self.assertIn('Politica de pausas:',result)
+        self.assertEqual(self.progress.finished_goals,set())
 
     def test_completed_duration_does_not_approve_job_or_phase(self):
         self.progress.job('Partida',120)

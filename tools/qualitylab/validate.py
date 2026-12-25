@@ -110,12 +110,23 @@ def verify_round_trip(text,via):
         if len(re.findall(rf'(?m)^SF_AUTO ROUND_TRIP_CONFIRMED via={via} cycle={i}\s*$',text))!=1: raise RuntimeError(f'Missing {via} cycle {i}')
     if f'SF_AUTO PAUSE_TEST_DONE via={via}' not in text: raise RuntimeError('Missing pause completion marker')
 
+# Mirror QualityPausePolicy.Coverage; count only acknowledged and resumed cycles.
+def minimum_completed_pauses(seconds):
+    return 1 if seconds<120 else max(2,seconds//120-1)
+
+
+def maximum_interrupted_pauses(completed):
+    return max(3,completed//2)
+
+
 def verify_regression(text,seconds):
+    if text.splitlines().count('SF_AUTO PAUSE_POLICY_SMOKE_OK')!=1:
+        raise RuntimeError('Missing unique pause policy smoke evidence')
     counts=re.findall(r'SF_AUTO COUNTS elapsedMs=(\d+) taps=(\d+) restarts=(\d+) skills=(\d+) resumes=(\d+)',text)
     cov=re.findall(r'SF_AUTO COVERAGE pauseRequests=(\d+) resumes=(\d+) skills=(\d+) pauseInterrupted=(\d+)',text)
     if len(counts)!=1 or len(cov)!=1: raise RuntimeError('Missing unique regression coverage')
     elapsed,taps,_,skills,resumes=map(int,counts[0]); requests,confirmed,skill_cov,interrupted=map(int,cov[0])
-    phase='IDLE'; observed_requests=observed_resumes=observed_interrupted=0
+    phase='IDLE'; observed_requests=observed_resumes=observed_interrupted=consecutive_interrupted=0
     for line in text.splitlines():
         event=re.fullmatch(r'SF_AUTO PAUSE_REQUEST count=(\d+) via=visible_control .+',line)
         visible=re.fullmatch(r'SF_AUTO PAUSE_VISIBLE count=(\d+)',line)
@@ -132,14 +143,17 @@ def verify_regression(text,seconds):
             observed_resumes+=1
             if phase!='AWAIT_BOARD' or int(resumed[1])!=observed_resumes: raise RuntimeError('Invalid resume order')
             phase='IDLE'
+            consecutive_interrupted=0
         elif cancelled:
             observed_interrupted+=1
             if phase!='AWAIT_PAUSED' or (int(cancelled[1]),int(cancelled[2]))!=(observed_interrupted,observed_requests): raise RuntimeError('Invalid interrupted pause order')
             phase='IDLE'
+            consecutive_interrupted+=1
+            if consecutive_interrupted>3: raise RuntimeError('Too many consecutive interrupted pause requests')
         elif line.startswith(('SF_AUTO PAUSE_REQUEST ','SF_AUTO PAUSE_VISIBLE ','SF_AUTO RESUME_CONFIRMED ','SF_AUTO PAUSE_INTERRUPTED ')):
             raise RuntimeError('Malformed pause event')
-    if (elapsed<seconds*1000 or taps<5 or resumes<(2 if seconds>=120 else 1) or
-        requests!=resumes+interrupted or resumes!=confirmed or skills!=skill_cov or interrupted>3 or
+    if (elapsed<seconds*1000 or taps<5 or resumes<minimum_completed_pauses(seconds) or
+        requests!=resumes+interrupted or resumes!=confirmed or skills!=skill_cov or interrupted>maximum_interrupted_pauses(resumes) or
         phase!='IDLE' or (observed_requests,observed_resumes,observed_interrupted)!=(requests,resumes,interrupted) or
         len(re.findall(r'(?m)^SF_AUTO DONE\s*$',text))!=1):
         raise RuntimeError('Incomplete duration or pause coverage')

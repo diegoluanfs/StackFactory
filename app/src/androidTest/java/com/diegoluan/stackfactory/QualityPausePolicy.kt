@@ -6,6 +6,45 @@ internal object QualityPausePolicy {
     enum class Phase { IDLE, AWAIT_PAUSED, AWAIT_BOARD }
     enum class Action { WAIT, REQUEST, RESUME, CONFIRM, RETRY_FINISHED_BEFORE_ACK, RETRY_SKILL_BEFORE_ACK, INTERRUPTED, UNEXPECTED_MENU }
 
+    // Keep this evidence policy in sync with tools/qualitylab/validate.py.
+    // A verified modal before acknowledgement is an interruption, NOT a success.
+    const val MAX_CONSECUTIVE_INTERRUPTED = 3
+    const val INPUT_QUIET_MS = 1_500L
+    const val OBSERVATION_GAP_MS = 350L
+
+    fun minimumCompleted(seconds: Int): Int =
+        if (seconds < 120) 1 else maxOf(2, seconds / 120 - 1)
+
+    fun maximumInterrupted(completed: Int): Int = maxOf(3, completed / 2)
+
+    class Coverage {
+        var completed = 0
+            private set
+        var interrupted = 0
+            private set
+        var consecutiveInterrupted = 0
+            private set
+        private var consecutiveLimitExceeded = false
+
+        fun recordCompleted() {
+            completed++
+            consecutiveInterrupted = 0
+        }
+
+        // Count and log even the fourth consecutive interruption before failing.
+        fun recordInterruption(): Boolean {
+            interrupted++
+            consecutiveInterrupted++
+            if (consecutiveInterrupted > MAX_CONSECUTIVE_INTERRUPTED) consecutiveLimitExceeded = true
+            return !consecutiveLimitExceeded
+        }
+
+        fun sufficient(seconds: Int): Boolean =
+            completed >= minimumCompleted(seconds) &&
+                interrupted <= maximumInterrupted(completed) &&
+                !consecutiveLimitExceeded
+    }
+
     fun classify(menu: Boolean, finished: Boolean, skill: Boolean, paused: Boolean, board: Boolean): Screen {
         if (menu) return Screen.MENU
         if (listOf(finished, skill, paused).count { it } > 1) return Screen.UNKNOWN

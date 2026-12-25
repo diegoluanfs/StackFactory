@@ -285,3 +285,28 @@ da mesma branch e commit, com os dez subtestes aprovados, o mesmo
 Qualquer divergência exige nova homologação local. Os testes instrumentados,
 a jogabilidade e a integração continuam obrigatórios; reutilizar esse
 relatório não aprova a publicação.
+
+
+### Cobertura de pausas em partidas cronometradas
+
+A automação aguarda 1,5 s após a última ação física e verifica duas leituras
+consistentes do tabuleiro, pontuação e botão de pausa separadas por pelo menos
+350 ms, antes de pausar. Um fim de jogo ou escolha de habilidade **confirmados
+antes do reconhecimento da pausa** podem interromper a tentativa. Eles são
+registrados, não contam como ciclos aprovados e exigem nova tentativa.
+Desaparecimento inexplicado da tela, falha depois do reconhecimento da pausa,
+limites de 12 s e quatro interrupções consecutivas continuam reprovando.
+
+O limite acumulado é proporcional aos ciclos de pausa/retomada concluídos:
+máximo de 3 interrupções ou metade dos ciclos concluídos (arredondado para
+baixo), o que for maior. O mínimo de ciclos concluídos é 2, 4 e 14 para
+120, 600 e 1800 segundos, respectivamente. O verificador Python reconstrói a
+sequência de eventos, rejeita interrupções consecutivas excessivas e aplica a
+mesma regra de cobertura; nunca aprova duração incompleta ou ignora falha
+da instrumentação.
+
+O smoke de navegação e cada partida cronometrada executam primeiro o teste
+determinístico da política, com quatro interrupções separadas aceitas, quatro
+consecutivas rejeitadas e cobertura longa insuficiente rejeitada.
+A automação também imprime checkpoints persistentes (a cada minuto de
+jogabilidade observada) e os resultados de pausa no console.

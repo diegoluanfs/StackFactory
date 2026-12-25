@@ -291,8 +291,35 @@ class QualityGameplayTest {
         return origin
     }
 
+    // Deterministic policy regression: no fake input or modification of game state.
+    // The real UI exercise below remains mandatory in addition to these checks.
+    private fun verifyPauseCoveragePolicy() {
+        val mixed = QualityPausePolicy.Coverage()
+        repeat(14) { index ->
+            if (index in setOf(1, 3, 6, 11)) check(mixed.recordInterruption())
+            mixed.recordCompleted()
+        }
+        check(mixed.completed == 14 && mixed.interrupted == 4 && mixed.sufficient(1800))
+        val repeated = QualityPausePolicy.Coverage()
+        repeat(3) { check(repeated.recordInterruption()) }
+        check(!repeated.recordInterruption())
+        repeat(14) { repeated.recordCompleted() }
+        check(!repeated.sufficient(1800))
+        val sparse = QualityPausePolicy.Coverage()
+        repeat(2) { sparse.recordCompleted() }
+        check(sparse.sufficient(120) && !sparse.sufficient(600) && !sparse.sufficient(1800))
+        val excessive = QualityPausePolicy.Coverage()
+        repeat(14) { index ->
+            if (index < 8) check(excessive.recordInterruption())
+            excessive.recordCompleted()
+        }
+        check(!excessive.sufficient(1800))
+        status("PAUSE_POLICY_SMOKE_OK")
+    }
+
     /** Short, real UI regression before any soak: active, paused, naturally finished and immediately after a real restart. */
     @Test fun returnMenuFromAllExitScenarios() {
+        verifyPauseCoveragePolicy()
         val rng = Random(42)
         requireOffline()
         check(shell("getprop ro.kernel.qemu").trim() == "1")
@@ -436,6 +463,7 @@ class QualityGameplayTest {
     }
 
     @Test fun automatedHumanLikePlay() {
+        verifyPauseCoveragePolicy()
         val args = InstrumentationRegistry.getArguments()
         val seconds = (args.getString("seconds") ?: "120").toInt().also { require(it in 30..1800) }
         val seed = (args.getString("seed") ?: "42").toInt()
@@ -485,9 +513,8 @@ class QualityGameplayTest {
             var taps = 0
             var restarts = 0
             var skills = 0
-            var resumes = 0
+            val pauseCoverage = QualityPausePolicy.Coverage()
             var pauseRequests = 0
-            var pauseInterrupted = 0
             var pausePhase = QualityPausePolicy.Phase.IDLE
             var pendingSkill = false
             var nextPause = begin + 15_000L
@@ -521,7 +548,7 @@ class QualityGameplayTest {
                     val board = ns.board()
                     if (pendingSkill && !skillDialog && board != null) { skills++; pendingSkill = false }
                     val screen = ns.screen()
-                    val due = QualityPausePolicy.pauseDue(t - begin, seconds, resumes, t >= nextPause, pendingSkill)
+                    val due = QualityPausePolicy.pauseDue(t - begin, seconds, pauseCoverage.completed, t >= nextPause, pendingSkill)
                     if (pausePhase != QualityPausePolicy.Phase.IDLE && now() - lastAction >= 12_000L) {
                         describeScreen("pause_deadline_exceeded phase=$pausePhase screen=$screen")
                         error("Pause/resume acknowledgement deadline exceeded: $pausePhase")
@@ -539,16 +566,22 @@ class QualityGameplayTest {
                             check(pausePhase == QualityPausePolicy.Phase.AWAIT_PAUSED &&
                                 ns.pauseControl() == null && !pendingSkill) { "Unverified pre-ack interruption" }
                             val reason = if (decision == QualityPausePolicy.Action.RETRY_FINISHED_BEFORE_ACK) {
-                                check(retry != null && ns.has("Fim de jogo")) { "Unverified finished screen" }
+                                check(retry != null && ns.hasTag(GameUiTags.FINISHED_TITLE) &&
+                                    ns.tagged(GameUiTags.FINISHED_MENU) != null &&
+                                    ns.tagged(GameUiTags.HUD_MENU) == null) { "Unverified finished screen" }
                                 "FINISHED_BEFORE_ACK"
                             } else {
-                                check(skillDialog && available.isNotEmpty()) { "Unverified skill screen" }
+                                check(skillDialog && available.isNotEmpty() &&
+                                    ns.tagged(GameUiTags.SKILL_MENU) != null) { "Unverified skill screen" }
                                 "SKILL_BEFORE_ACK"
                             }
                             check(now()-lastAction < 12_000L) { "Pause exceeded acknowledgement deadline" }
-                            check(pauseInterrupted < 3) { "Too many interrupted pause requests" }
-                            pauseInterrupted++
-                            status("PAUSE_INTERRUPTED reason=$reason count=$pauseInterrupted attempt=$pauseRequests")
+                            val acceptable = pauseCoverage.recordInterruption()
+                            status("PAUSE_INTERRUPTED reason=$reason count=${pauseCoverage.interrupted} attempt=$pauseRequests")
+                            if (!acceptable) {
+                                describeScreen("pause_consecutive_interruptions")
+                                error("Too many consecutive interrupted pause requests")
+                            }
                             pausePhase=QualityPausePolicy.Phase.IDLE
                             nextPause=now(); nextTouch=now()+250; lastAction=now()
                         }
@@ -557,9 +590,9 @@ class QualityGameplayTest {
                             error("Pause transition interrupted by $screen: phase=$pausePhase")
                         }
                         decision == QualityPausePolicy.Action.CONFIRM -> {
-                            resumes++; pausePhase=QualityPausePolicy.Phase.IDLE
-                            status("RESUME_CONFIRMED count=$resumes")
-                            nextPause=now()+QualityPausePolicy.nextDelay(resumes)
+                            pauseCoverage.recordCompleted(); pausePhase=QualityPausePolicy.Phase.IDLE
+                            status("RESUME_CONFIRMED count=${pauseCoverage.completed}")
+                            nextPause=now()+QualityPausePolicy.nextDelay(pauseCoverage.completed)
                             nextTouch=now()+500; lastAction=now()
                         }
                         decision == QualityPausePolicy.Action.RESUME && resume != null -> {
@@ -573,13 +606,33 @@ class QualityGameplayTest {
                             } else { nextTouch=now()+250 }
                         }
                         decision == QualityPausePolicy.Action.REQUEST -> {
-                            val fresh=nodes()
-                            val control=fresh.pauseControl()
-                            if(fresh.screen()==QualityPausePolicy.Screen.PLAYING && control!=null){
-                                tap(control,rng); pauseRequests++; pausePhase=QualityPausePolicy.Phase.AWAIT_PAUSED
-                                status("PAUSE_REQUEST count=$pauseRequests via=visible_control tag=${control.tag} bounds=${control.bounds.toShortString()}")
-                                nextTouch=now()+500; lastAction=now()
-                            } else { nextTouch=now()+250 }
+                            // Previous placement/retry can still be completing when accessibility
+                            // first reports the board. Stop new board touches and observe twice.
+                            if (now() - lastAction < QualityPausePolicy.INPUT_QUIET_MS) {
+                                nextTouch=now()+250
+                            } else {
+                                val fresh=nodes()
+                                val control=fresh.pauseControl()
+                                if (fresh.screen()==QualityPausePolicy.Screen.PLAYING && control!=null) {
+                                    SystemClock.sleep(QualityPausePolicy.OBSERVATION_GAP_MS)
+                                    val settled=nodes()
+                                    val target=settled.pauseControl()
+                                    val score=fresh.filter { it.tag==GameUiTags.SCORE }
+                                    val settledScore=settled.filter { it.tag==GameUiTags.SCORE }
+                                    if (settled.screen()==QualityPausePolicy.Screen.PLAYING && target!=null &&
+                                        target==control && score.size==1 && settledScore==score &&
+                                        QualityPausePolicy.pauseDue(now()-begin, seconds, pauseCoverage.completed,
+                                            now()>=nextPause, pendingSkill)) {
+                                        tap(target,rng); pauseRequests++; pausePhase=QualityPausePolicy.Phase.AWAIT_PAUSED
+                                        status("PAUSE_REQUEST count=$pauseRequests via=visible_control tag=${target.tag} bounds=${target.bounds.toShortString()}")
+                                        nextTouch=now()+500; lastAction=now()
+                                    } else { nextTouch=now()+250 }
+                                } else { nextTouch=now()+250 }
+                            }
+                            if (pausePhase == QualityPausePolicy.Phase.IDLE && now()-lastAction>=12_000) {
+                                describeScreen("pause_target_not_stable")
+                                error("Pause target did not stabilize within 12s")
+                            }
                         }
                         pausePhase == QualityPausePolicy.Phase.IDLE && retry != null && screen == QualityPausePolicy.Screen.FINISHED -> {
                             tap(retry,rng); restarts++; nextTouch=now()+rng.nextLong(900,1500); lastAction=now()
@@ -608,13 +661,17 @@ class QualityGameplayTest {
                 }
                 check(taps >= 5) { "Insufficient gameplay input: $taps" }
                 check(!pendingSkill) { "Skill selection did not return to the board" }
-                check(pausePhase == QualityPausePolicy.Phase.IDLE && resumes + pauseInterrupted == pauseRequests) { "Pause/resume cycle was not completed" }
-                if (seconds >= 120) check(resumes >= 2) { "Two completed pause/resume cycles required" }
+                check(pausePhase == QualityPausePolicy.Phase.IDLE &&
+                    pauseCoverage.completed + pauseCoverage.interrupted == pauseRequests) { "Pause/resume cycle was not completed" }
+                check(pauseCoverage.sufficient(seconds)) {
+                    "Insufficient pause coverage: completed=${pauseCoverage.completed} interrupted=${pauseCoverage.interrupted} " +
+                        "required=${QualityPausePolicy.minimumCompleted(seconds)} maxInterrupted=${QualityPausePolicy.maximumInterrupted(pauseCoverage.completed)}"
+                }
             } finally {
                 val elapsed = now()-begin
                 snapshot("GAME_END")
-                status("COUNTS elapsedMs=$elapsed taps=$taps restarts=$restarts skills=$skills resumes=$resumes")
-                status("COVERAGE pauseRequests=$pauseRequests resumes=$resumes skills=$skills pauseInterrupted=$pauseInterrupted")
+                status("COUNTS elapsedMs=$elapsed taps=$taps restarts=$restarts skills=$skills resumes=${pauseCoverage.completed}")
+                status("COVERAGE pauseRequests=$pauseRequests resumes=${pauseCoverage.completed} skills=$skills pauseInterrupted=${pauseCoverage.interrupted}")
                 status("HARNESS nodeReads=$nodeReads nodeTotalMs=$nodeMillis nodeMaxMs=$nodeMaxMillis")
                 // Keep the most recent raw frame samples; this is a bounded tail, not all frames.
                 try {

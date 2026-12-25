@@ -77,6 +77,8 @@ def verify_menu_exit(log, smoke=False):
                          f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}'))
         return expected+[f'SF_AUTO RETURN_MENU_CONFIRMED route={route}']
     if smoke:
+        if lines.count('SF_AUTO PAUSE_POLICY_SMOKE_OK')!=1:
+            raise RuntimeError('Missing unique pause policy smoke evidence')
         finished=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]*',line)]
         restarted=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]*',line)]
         valid=len(finished)==len(restarted)==1 and any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
@@ -872,7 +874,7 @@ class Gate:
                     self.device('shell','setprop','debug.firebase.analytics.app',old or '.none.')
 
     def self_tests(self):
-        self.logged([sys.executable,'-m','unittest','test_release_gate','test_account_lab.AuthRunnerTests','-v'],
+        self.logged([sys.executable,'-m','unittest','test_release_gate','test_validate','test_account_lab.AuthRunnerTests','-v'],
                     self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
