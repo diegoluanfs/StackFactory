@@ -237,6 +237,21 @@ para aprovação. O progresso exibe a fase de retorno e o relatório de falha
 registra o motivo exato do diagnóstico e a duração efetivamente informada,
 sem confundir o último heartbeat com o tempo final da partida.
 
+Para diagnosticar **somente** a navegação de saída (sem repetir sonda,
+testes do renderizador ou partidas com duração fixa), compile os dois
+APKs após atualizar o código e execute:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --exit-smoke
+```
+
+O `AlertDialog` usa uma janela Compose própria, por isso o título,
+cancelamento e confirmação exportam os IDs de acessibilidade nessa janela.
+O teste exige os três IDs antes de confirmar a saída, sem toque cego nem
+fallback de coordenadas. A evidência `EXIT_SMOKE_ONLY_PASSED` aprova somente
+essa navegação em partida ativa e pausada; não substitui o soak nem o gate
+completo. O AVD continua isolado e a rede original é restaurada.
+
 Valores aceitos: 120, 600 ou 1800 segundos. Os APKs e o runner são
 reinstalados e verificados, o AVD fica isolado durante o teste e o
 estado da rede é restaurado. O resultado `SOAK_DIAGNOSTIC_ONLY_PASSED`

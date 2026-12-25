@@ -67,12 +67,13 @@ def verify_menu_exit(log, smoke=False):
     """Require an actual, ordered request, optional confirmation and verified menu."""
     lines=log.splitlines()
     events=[line for line in lines if line.startswith((
-        'SF_AUTO EXIT_REQUEST ', 'SF_AUTO EXIT_CONFIRM_TAPPED ',
+        'SF_AUTO EXIT_REQUEST ', 'SF_AUTO EXIT_DIALOG_VISIBLE ', 'SF_AUTO EXIT_CONFIRM_TAPPED ',
         'SF_AUTO RETURN_MENU_CONFIRMED ', 'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED '))]
     def sequence(route):
         expected=[f'SF_AUTO EXIT_REQUEST route={route}']
         if route!='finished':
-            expected.append(f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}')
+            expected.extend((f'SF_AUTO EXIT_DIALOG_VISIBLE route={route}',
+                         f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}'))
         return expected+[f'SF_AUTO RETURN_MENU_CONFIRMED route={route}']
     if smoke:
         valid=any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
@@ -708,15 +709,18 @@ class Gate:
             raise RuntimeError('Probe smoke did not recover the controlled main-thread stack')
         self.progress.notice('  Sonda ANR validada: pilha real da thread principal recuperada.', 'ok')
 
-    def regression(self, extended, only_seconds=None):
+    def regression(self, extended, only_seconds=None, exit_only=False):
         self.offline()
+        if exit_only and (extended or only_seconds is not None):
+            raise ValueError('Menu smoke cannot include timed gameplay')
         cls=PREFIX+'QualityGameplayTest'
-        round_trips=[] if only_seconds is not None else [('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')]
-        durations=(only_seconds,) if only_seconds is not None else ((120,600,1800) if extended else (120,))
-        label='responsiveness-probe-smoke'
-        probe_run=uuid.uuid4().hex[:16]
+        round_trips=[] if exit_only or only_seconds is not None else [('pauseRoundTripTouch','touch'),('pauseRoundTripSemantic','semantic')]
+        durations=() if exit_only else ((only_seconds,) if only_seconds is not None else ((120,600,1800) if extended else (120,)))
+        label='returnMenuFromPlayingAndPaused' if exit_only else 'responsiveness-probe-smoke'
+        probe_run=None if exit_only else uuid.uuid4().hex[:16]
         try:
-            self.probe_smoke(cls,label,probe_run)
+            if not exit_only:
+                self.probe_smoke(cls,label,probe_run)
             # In the full gate, these are covered by the selected Android class tests.
             # An isolated soak must prove the corrected renderer before spending 30 minutes.
             if only_seconds is not None:
@@ -865,23 +869,27 @@ class Gate:
                     self.folder/'automation-self-tests.log',120,'Testes Python',cwd=Path(__file__).resolve().parent)
         return dict(status='PASSED')
 
-    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None, apk_smoke=False, soak_seconds=None):
-        individual = apk_smoke or soak_seconds is not None
+    def run(self, highest, live, extended=False, wait_seconds=300, reuse_local=None, apk_smoke=False, soak_seconds=None, exit_smoke=False):
+        modes = (apk_smoke, soak_seconds is not None, exit_smoke)
+        individual = any(modes)
         if individual and (live or extended or reuse_local is not None or highest is not None):
             raise ValueError('Diagnostic mode checks existing artifacts only; no release validation options allowed')
-        if (apk_smoke and soak_seconds is not None) or (soak_seconds is not None and soak_seconds not in (120,600,1800)):
+        if sum(modes)>1 or (soak_seconds is not None and soak_seconds not in (120,600,1800)):
             raise ValueError('Invalid isolated diagnostic options')
         self.progress = Progress(live, extended)
         if individual:
             self.summary['mode'] = ('APK_SMOKE_EXISTING_ARTIFACTS_ONLY' if apk_smoke
+                                    else 'EXIT_SMOKE_EXISTING_ARTIFACTS_ONLY' if exit_smoke
                                     else 'SOAK_DIAGNOSTIC_EXISTING_ARTIFACTS_ONLY')
             phases = ('preflight','emulator_ready','installed_debug_artifact')
-            if soak_seconds is not None:
+            if soak_seconds is not None or exit_smoke:
                 phases += ('gameplay_regression',)
             self.progress.phases = tuple(x for x in self.progress.phases if x[0] in phases)
-            self.progress.goals = () if apk_smoke else (soak_seconds,)
+            self.progress.goals = (soak_seconds,) if soak_seconds is not None else ()
             self.progress.notice('STACKFACTORY | APK SMOKE | sem build, sem jogabilidade, sem anuncios'
                                  if apk_smoke else
+                                 'STACKFACTORY | MENU SMOKE | somente saida de partida ativa e pausada, sem anuncios'
+                                 if exit_smoke else
                                  'STACKFACTORY | SOAK DIAGNOSTICO | sem build ou anuncios | '+duration(soak_seconds))
         else:
             self.progress.notice('STACKFACTORY | RELEASE GATE | modo ' + ('ESTENDIDO' if extended else 'PADRAO'))
@@ -921,6 +929,8 @@ class Gate:
                 self.step('firebase_auth_emulator',self.auth)
                 self.step('gameplay_regression',lambda: self.regression(extended))
                 self.step('store_debug_capture',self.capture)
+            elif exit_smoke:
+                self.step('gameplay_regression',lambda: self.regression(False,exit_only=True))
             elif soak_seconds is not None:
                 self.step('gameplay_regression',lambda: self.regression(False,only_seconds=soak_seconds))
         except BaseException as exc:
@@ -941,10 +951,11 @@ class Gate:
                 self.save()
         if individual:
             self.summary['automation_status'] = ('APK_SMOKE_ONLY_PASSED' if apk_smoke
+                                                else 'EXIT_SMOKE_ONLY_PASSED' if exit_smoke
                                                 else 'SOAK_DIAGNOSTIC_ONLY_PASSED')
             self.summary['elapsed_seconds'] = round(time.monotonic()-self.progress.start_time,2)
             self.save()
-            self.progress.notice(('APK SMOKE' if apk_smoke else 'SOAK DIAGNOSTICO') +
+            self.progress.notice(('APK SMOKE' if apk_smoke else 'MENU SMOKE' if exit_smoke else 'SOAK DIAGNOSTICO') +
                                  ' APROVADO | artefatos existentes; nao certifica release.', 'ok')
             return
         if live:
@@ -979,22 +990,25 @@ def main():
                    help='Run one isolated offline gameplay duration using existing verified APKs; no release approval')
     p.add_argument('--apk-smoke',action='store_true',
                    help='Only reinstall/verify existing debug and test APKs on an isolated AVD; no build or release approval')
+    p.add_argument('--exit-smoke',action='store_true',
+                   help='Only verify the live exit-dialog UI on existing offline debug APKs; no timed gameplay or release approval')
     p.add_argument('--reuse-local-report',type=Path,
                    help='Reuse a successful same-commit LOCAL_ONLY_PASSED report with all verified build hashes')
     args=p.parse_args()
-    if ((args.apk_smoke or args.soak_only is not None) and
+    modes=(args.apk_smoke,args.soak_only is not None,args.exit_smoke)
+    if sum(modes)>1 or (any(modes) and
             (args.live or args.extended or args.reuse_local_report is not None
-             or args.highest_used_version_code is not None or (args.apk_smoke and args.soak_only is not None))):
+             or args.highest_used_version_code is not None)):
         p.error('Diagnostic modes cannot be combined with each other or release validation options')
     if os.name != 'nt':
         p.error('This device runner targets Windows PowerShell + Android SDK')
     root=Path(__file__).resolve().parents[2]
-    folder=root/'.qualitylab'/(('apk-smoke-' if args.apk_smoke else 'soak-diagnostic-' if args.soak_only else 'release-gate-')+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+    folder=root/'.qualitylab'/(('apk-smoke-' if args.apk_smoke else 'exit-smoke-' if args.exit_smoke else 'soak-diagnostic-' if args.soak_only else 'release-gate-')+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
     folder.mkdir(parents=True)
     gate=None
     try:
         gate=Gate(root,args.serial,folder)
-        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report,args.apk_smoke,args.soak_only)
+        gate.run(args.highest_used_version_code,args.live,args.extended,args.wait_for_emulator,args.reuse_local_report,args.apk_smoke,args.soak_only,args.exit_smoke)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         if gate:

@@ -160,14 +160,18 @@ class Progress:
                     changed = True
             if self._timed_observation(line, now):
                 changed = True
-            if self.goal is not None and self.timed_complete:
+            if self.job_name == 'returnMenuFromPlayingAndPaused' or (self.goal is not None and self.timed_complete):
                 detail = None
                 if re.fullmatch(r'SF_AUTO EXIT_REQUEST route=(hud|pause|skill|finished)', line):
                     detail = 'Retornando ao menu principal'
+                elif re.fullmatch(r'SF_AUTO EXIT_DIALOG_VISIBLE route=(hud|pause|skill)', line):
+                    detail = 'Dialogo de saida localizado'
                 elif re.fullmatch(r'SF_AUTO EXIT_CONFIRM_TAPPED route=(hud|pause|skill)', line):
                     detail = 'Saida confirmada; aguardando menu'
                 elif re.fullmatch(r'SF_AUTO RETURN_MENU_CONFIRMED route=(hud|pause|skill|finished)', line):
                     detail = 'Menu confirmado; verificando resultado'
+                elif re.fullmatch(r'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=(playing|paused) route=(hud|pause)', line):
+                    detail = 'Saida ativa validada (1/2)' if 'origin=playing' in line else 'Saida pausada validada (2/2)'
                 if detail is not None:
                     self.substep = detail
                     self.notice('  > ' + detail)

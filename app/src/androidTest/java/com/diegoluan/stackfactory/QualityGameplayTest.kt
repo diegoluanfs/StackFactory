@@ -81,7 +81,7 @@ class QualityGameplayTest {
         // Do not dump other apps, account details or screenshots. Only known game labels.
         val knownLabels = cards + listOf("JOGAR", "PONTOS", "RECORDE", "Toque na tela para posicionar o bloco",
             "Fim de jogo", "JOGAR NOVAMENTE", "VOLTAR AO MENU", "CONTINUAR", "JOGO PAUSADO",
-            "Escolha uma habilidade gratuita", "Ⅱ", "▶", "↻")
+            "Escolha uma habilidade gratuita", "Sair da partida?", "Sair para o menu", "Cancelar", "Ⅱ", "▶", "↻")
         visible.take(80).forEach { node ->
             val labels = knownLabels.filter { node.text.contains(it) }.joinToString("|")
             status("NODE tag=${node.tag ?: "none"} labels=$labels blank=${node.text.isBlank()} clickable=${node.clickable} enabled=${node.enabled} bounds=${node.bounds.toShortString()}")
@@ -252,9 +252,13 @@ class QualityGameplayTest {
             // Only the explicitly requested exit confirmation may receive a touch.
             // No retry of the HUD control: repeated toggles can undo a valid transition.
             val dialog = awaitNodes("exit_confirmation_missing") { ns ->
-                (ns.hasTag(GameUiTags.EXIT_TITLE) || ns.has("Sair da partida?")) &&
+                // The dialog is a separate Android window. Prove all three
+                // resource IDs are exported, not merely the label or position.
+                ns.hasTag(GameUiTags.EXIT_TITLE) &&
+                    ns.tagged(GameUiTags.EXIT_CANCEL) != null &&
                     ns.tagged(GameUiTags.EXIT_CONFIRM) != null
             }
+            status("EXIT_DIALOG_VISIBLE route=$origin")
             tap(checkNotNull(dialog.tagged(GameUiTags.EXIT_CONFIRM)), rng)
             status("EXIT_CONFIRM_TAPPED route=$origin")
         }

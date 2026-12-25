@@ -1580,19 +1580,23 @@ fun GameScreen(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun GameExitConfirmationDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Sair da partida?", modifier = Modifier.testTag(GameUiTags.EXIT_TITLE)) },
+        // AlertDialog lives in its own Compose window; the game root's
+        // testTagsAsResourceId semantics do not propagate into this dialog.
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+        title = { Text("Sair da partida?", modifier = Modifier.testTag(GameUiTags.EXIT_TITLE).semantics { testTagsAsResourceId = true }) },
         text = { Text("A partida atual será encerrada. Sua pontuação será registrada, mas não será possível retomar esta partida.") },
         dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag(GameUiTags.EXIT_CANCEL)) {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag(GameUiTags.EXIT_CANCEL).semantics { testTagsAsResourceId = true }) {
                 Text("Cancelar", color = Color(0xFFB7EDFF))
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GameUiTags.EXIT_CONFIRM)) {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GameUiTags.EXIT_CONFIRM).semantics { testTagsAsResourceId = true }) {
                 Text("Sair para o menu", color = Color(0xFFFFC48D))
             }
         },

@@ -22,7 +22,8 @@ def png(w=512,h=512,color=6):
 def menu_sequence(route='hud'):
     lines=[f'SF_AUTO EXIT_REQUEST route={route}']
     if route!='finished':
-        lines.append(f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}')
+        lines.extend((f'SF_AUTO EXIT_DIALOG_VISIBLE route={route}',
+                      f'SF_AUTO EXIT_CONFIRM_TAPPED route={route}'))
     lines.append(f'SF_AUTO RETURN_MENU_CONFIRMED route={route}')
     return lines
 
@@ -186,6 +187,35 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in gate.step.call_args_list],
                          ['emulator_ready','installed_debug_artifact','gameplay_regression'])
         self.assertEqual(gate.summary['automation_status'],'SOAK_DIAGNOSTIC_ONLY_PASSED')
+
+    def test_exit_smoke_only_runs_menu_check_and_restores_network(self):
+        gate=self.mocked_gate()
+        gate.debug_artifacts=Mock()
+        gate.install_and_verify=Mock()
+        gate.regression=Mock()
+        def run_step(name,action):
+            if name != 'emulator_ready': action()
+            return {}
+        gate.step=Mock(side_effect=run_step)
+        with patch.object(a,'firebase_command') as firebase:
+            gate.run(None,False,exit_smoke=True)
+        firebase.assert_not_called()
+        gate.regression.assert_called_once_with(False,exit_only=True)
+        gate.restore_network.assert_called_once_with(('0','1'))
+        self.assertEqual([call.args[0] for call in gate.step.call_args_list],
+                         ['emulator_ready','installed_debug_artifact','gameplay_regression'])
+        self.assertEqual(gate.summary['automation_status'],'EXIT_SMOKE_ONLY_PASSED')
+        self.assertEqual(gate.summary['mode'],'EXIT_SMOKE_EXISTING_ARTIFACTS_ONLY')
+        self.assertEqual(gate.progress.goals,())
+
+    def test_exit_smoke_refuses_other_modes_before_adb(self):
+        for options in (dict(live=True),dict(live=False,extended=True),
+                        dict(live=False,apk_smoke=True),dict(live=False,soak_seconds=120),
+                        dict(live=False,reuse_local=Path('x'))):
+            gate=self.mocked_gate()
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                gate.run(None,exit_smoke=True,**options)
+            gate.set_network.assert_not_called()
 
     def test_soak_only_rejects_live_or_combined_modes(self):
         for kwargs in (dict(live=True,soak_seconds=1800),
@@ -552,6 +582,26 @@ class GameplayDiagnosticsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
             g.verify_menu_exit('SF_AUTO COUNTS elapsedMs=120000\nSF_AUTO DONE')
 
+    def test_dialog_visibility_is_required_before_confirming_exit(self):
+        evidence='\n'.join(['SF_AUTO COUNTS elapsedMs=120000']+menu_sequence()+['SF_AUTO DONE'])
+        self.assertIn('EXIT_DIALOG_VISIBLE',evidence)
+        with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
+            g.verify_menu_exit(evidence.replace('SF_AUTO EXIT_DIALOG_VISIBLE route=hud\n',''))
+        with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
+            g.verify_menu_exit(menu_smoke_evidence().replace('SF_AUTO EXIT_DIALOG_VISIBLE route=pause\n',''),smoke=True)
+
+    def test_exit_only_skips_probe_renderer_and_timed_tests(self):
+        def instrument(cls,method,*args,**kwargs):
+            (self.gate.folder/(method+'.log')).write_text('verified exit smoke')
+            return menu_smoke_evidence()
+        self.gate.instrument=Mock(side_effect=instrument)
+        self.gate.probe_smoke=Mock()
+        report=self.gate.regression(False,exit_only=True)
+        self.gate.probe_smoke.assert_not_called()
+        self.gate.instrument.assert_called_once_with(g.PREFIX+'QualityGameplayTest','returnMenuFromPlayingAndPaused',timeout=160)
+        self.assertEqual(report['seconds'],[])
+        self.assertEqual(set(self.gate.summary['gameplay_checks']),{'returnMenuFromPlayingAndPaused'})
+
     def test_menu_smoke_requires_both_active_and_paused_paths(self):
         evidence=menu_smoke_evidence()
         g.verify_menu_exit(evidence,smoke=True)
@@ -735,9 +785,16 @@ class VisualProgressTests(unittest.TestCase):
     def test_completed_duration_exposes_exit_confirmation_and_does_not_approve(self):
         self.progress.job('Partida',120)
         self.progress.tick(120,['SF_AUTO COUNTS elapsedMs=120001 taps=20 restarts=1 skills=1 resumes=2'])
-        for line,detail in zip(menu_sequence(),('Retornando ao menu principal',
+        for line,detail in zip(menu_sequence(),('Retornando ao menu principal','Dialogo de saida localizado',
                 'Saida confirmada; aguardando menu','Menu confirmado; verificando resultado')):
             self.progress.tick(121,[line])
+            self.assertIn(detail,self.stream.getvalue())
+        self.assertEqual(self.progress.finished_goals,set())
+
+    def test_exit_smoke_displays_two_scenarios_without_timed_goal(self):
+        self.progress.job('returnMenuFromPlayingAndPaused')
+        self.progress.tick(1,menu_smoke_evidence().splitlines())
+        for detail in ('Dialogo de saida localizado','Saida ativa validada (1/2)','Saida pausada validada (2/2)'):
             self.assertIn(detail,self.stream.getvalue())
         self.assertEqual(self.progress.finished_goals,set())
 
