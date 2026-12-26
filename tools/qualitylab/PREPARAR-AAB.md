@@ -1,6 +1,6 @@
-# StackFactory 1.9.5 / build 15 — geração manual do AAB
+# StackFactory 1.9.6 / build 16 — geração manual do AAB
 
-Este procedimento mantém o código na branch fix/compliance-v1.9.1. Não cria chaves, não assina automaticamente, não faz upload, e não publica em nenhuma trilha. Não pressupõe que a conta Play Console esteja ativa. Confirme a conta correta e o maior código usado em todas as trilhas/rascunhos. Se 15 já tiver sido usado, ajuste versionName/versionCode em um patch revisado antes de gerar outro AAB.
+Este procedimento mantém o código na branch release/1.9.6-advertising-id. Não cria chaves, não assina automaticamente, não faz upload, e não publica em nenhuma trilha. Não pressupõe que a conta Play Console esteja ativa. Confirme a conta correta e o maior código usado em todas as trilhas/rascunhos. Se 16 já tiver sido usado, ajuste versionName/versionCode em um patch revisado antes de gerar outro AAB.
 
 ## 1. Preparar no PowerShell
 
@@ -22,7 +22,7 @@ Valide online, em emulador/device de teste, cadastro de conta, saída, login ema
 - Android App Bundle > Next; módulo app.
 - Use a chave de upload já registrada para o StackFactory; não gere uma nova chave nem exponha senhas.
 - Selecione release, não debug; mantenha R8 minify e shrinkResources habilitados.
-- Escolha como destino uma pasta dentro do projeto, por exemplo app/release. Confirme a notificação do Android Studio e o caminho exato gerado. Um arquivo antigo com o mesmo nome não comprova o novo build.
+- Escolha como destino uma pasta dentro do projeto, por exemplo app/release/1.9.6, dentro do mesmo projeto. Preserve o AAB 1.9.5 já enviado e seu mapping. Confirme a notificação do Android Studio e o caminho exato gerado. Um arquivo antigo com o mesmo nome não comprova o novo build.
 
 ## 3. Validar o arquivo gerado
 

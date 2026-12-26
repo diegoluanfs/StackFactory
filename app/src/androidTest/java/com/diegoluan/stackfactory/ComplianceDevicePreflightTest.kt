@@ -30,6 +30,20 @@ class ComplianceDevicePreflightTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
+    fun demoDebugPackageHasNoAdvertisingIdPermission() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val info = context.packageManager.getPackageInfo(
+            context.packageName, android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val permissions = info.requestedPermissions.orEmpty()
+        assertFalse("Debug ads must not have AAID permission",
+            "com.google.android.gms.permission.AD_ID" in permissions)
+        assertFalse("Debug ads must not have AdServices AAID permission",
+            "android.permission.ACCESS_ADSERVICES_AD_ID" in permissions)
+    }
+
+    @Test
     fun defaultDebugTelemetryRejectsNewOptIn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val previous = StackTelemetry.hasStoredOptIn(context)

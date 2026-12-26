@@ -256,7 +256,7 @@ def report_path(root, candidate):
 def check_compliance_report(root, candidate, commit, expected, steps):
     report = report_path(root, candidate)
     data = json.loads(report.read_text(encoding='utf-8-sig'))
-    if (data.get('commit') != commit or data.get('branch') != 'fix/compliance-v1.9.1'
+    if (data.get('commit') != commit or data.get('branch') != 'release/1.9.6-advertising-id'
             or data.get('automated_checks') != expected):
         raise RuntimeError('Compliance evidence not successful for this exact candidate.')
     rows = data.get('steps', [])
@@ -368,8 +368,8 @@ class Gate:
     def check_source(self):
         if not re.fullmatch(r'emulator-\d+', self.serial):
             raise RuntimeError('Dedicated emulator required')
-        if self.cmd('git','branch','--show-current') != 'fix/compliance-v1.9.1' or self.cmd('git','status','--porcelain'):
-            raise RuntimeError('Switch to the clean compliance branch; no files will be reset')
+        if self.cmd('git','branch','--show-current') != 'release/1.9.6-advertising-id' or self.cmd('git','status','--porcelain'):
+            raise RuntimeError('Switch to the clean release/1.9.6-advertising-id branch; no files will be reset')
         self.head = self.cmd('git','rev-parse','HEAD')
         self.summary.update(commit=self.head, serial=self.serial)
         self.save()
@@ -485,8 +485,8 @@ class Gate:
         return report_path(self.root, matches[0])
 
     def local_compliance(self, highest, reuse=None):
-        if highest is not None and highest >= 15:
-            raise RuntimeError('Play Console already used code 15 or higher. Increment versionCode first.')
+        if highest is not None and highest >= 16:
+            raise RuntimeError('Play Console already used code 16 or higher. Increment versionCode first.')
         path = report_path(self.root,reuse) if reuse else self.compliance_command(highest)
         report = validate_local_evidence(self.root,path,self.head)
         self.progress.notice(f'  Evidencia local aprovada: {report}', 'ok')

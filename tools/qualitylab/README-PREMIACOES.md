@@ -73,7 +73,7 @@ de instalar os APKs ou iniciar a partida.
 
 ## Integração AdMob
 
-A versão 1.9.5 tem uma política explícita que impede IDs de produção em
+A versão 1.9.6 tem uma política explícita que impede IDs de produção em
 debug e desativa anúncios até a configuração segura correspondente.
 Este teste preserva essa restrição: verifica os três IDs de produção
 configurados sem fazer requisições a eles, e testa o SDK real usando

@@ -4,8 +4,9 @@
     <!-- Required by mandatory Firebase Authentication. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Contextual advertising only; do not request advertising identifiers or AdServices access. -->
-    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <!-- Advertising ID for adult, consent-eligible release ads; debug explicitly removes it.
+         Analytics ad ID, ad personalization, and Android AdServices remain disabled. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />

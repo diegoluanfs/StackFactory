@@ -1,22 +1,26 @@
 import tempfile
 import unittest
 from pathlib import Path
-from compliance_audit import audit, manifest_checks, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, GAMEPLAY_LAB, MILESTONE_LAB, ANDROID
+from compliance_audit import audit, manifest_checks, debug_ad_manifest_checks, AD_ID, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, GAMEPLAY_LAB, MILESTONE_LAB, ANDROID
 import xml.etree.ElementTree as ET
 
 NS = 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"'
 REMOVALS = ''.join(f'<uses-permission android:name="{key}" tools:node="remove"/>' for key in TRACKING_PERMISSIONS)
 META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for key in DEFAULTS)
-MANIFEST = f'<manifest {NS}>{REMOVALS}<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/><application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
-DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/><activity android:name="{MILESTONE_LAB}" android:exported="false"/></application></manifest>'
+AD_ID_DECLARATION = f'<uses-permission android:name="{AD_ID}"/>'
+AD_ID_REMOVAL = f'<uses-permission android:name="{AD_ID}" tools:node="remove"/>'
+MANIFEST = f'<manifest {NS}>{AD_ID_DECLARATION}{REMOVALS}<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/><application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
+DEBUG = f'<manifest {NS}>{AD_ID_REMOVAL}<application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/><activity android:name="{MILESTONE_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
-GRADLE = 'versionCode = 15\nversionName = "1.9.5"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
+GRADLE = 'versionCode = 16\nversionName = "1.9.6"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
 
 
 # Representative source fragment used to exercise the ordering audit, independent
 # of the current implementation. Never use this fixture as device-test evidence.
 ADS_STARTUP_FIXTURE = """
 private fun updateAdsAvailability() {
+    val allowAdvertisingId = AdReleasePolicy.advertisingIdAllowed(mode, adult, consent, sdk)
+    if (!demo && !allowAdvertisingId) { disableAds(); return }
     if (!adsInitialized) {
         MobileAds.setRequestConfiguration(config)
         MobileAds.initialize(applicationContext) {
@@ -142,8 +146,8 @@ class ComplianceAuditTest(unittest.TestCase):
         self.assertFalse(dict(audit(self.root))["no purchase lab in release"])
 
     def test_wrong_version(self):
-        self.write("app/build.gradle.kts", GRADLE.replace("15", "14"))
-        self.assertFalse(dict(audit(self.root))["version 1.9.5 code 15"])
+        self.write("app/build.gradle.kts", GRADLE.replace("16", "15"))
+        self.assertFalse(dict(audit(self.root))["version 1.9.6 code 16"])
 
     def test_missing_audience_guard(self):
         self.write("app/src/main/java/com/diegoluan/stackfactory/ads/AdReleasePolicy.kt", "Mode.DEMO")
@@ -213,8 +217,45 @@ class ComplianceAuditTest(unittest.TestCase):
         self.write('app/src/main/AndroidManifest.xml', MANIFEST.replace('</application>', '<activity android:name="' + GAMEPLAY_LAB + '"/></application>'))
         self.assertFalse(dict(audit(self.root))['no gameplay lab in release'])
 
+    def test_missing_release_ad_id_rejected(self):
+        self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace(AD_ID_DECLARATION, ""))
+        self.assertFalse(dict(audit(self.root))["Advertising ID permission present for release"])
+
+    def test_release_ad_id_removal_or_max_sdk_rejected(self):
+        for replacement in (AD_ID_REMOVAL, AD_ID_DECLARATION.replace("/>", ' android:maxSdkVersion="32"/>'),
+                            AD_ID_DECLARATION + AD_ID_DECLARATION):
+            with self.subTest(replacement=replacement):
+                self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace(AD_ID_DECLARATION, replacement))
+                self.assertFalse(dict(audit(self.root))["Advertising ID permission present for release"])
+
+    def test_debug_ad_id_removal_required(self):
+        self.write("app/src/debug/AndroidManifest.xml", DEBUG.replace(AD_ID_REMOVAL, ""))
+        self.assertFalse(dict(audit(self.root))["debug manifest explicitly removes Advertising ID"])
+
+    def test_merged_debug_rejects_ad_id_and_tracking(self):
+        debug = DEBUG.replace(AD_ID_REMOVAL, "")
+        self.assertTrue(all(ok for _, ok in debug_ad_manifest_checks(ET.fromstring(debug), merged=True)))
+        for key in (AD_ID, TRACKING_PERMISSIONS[0]):
+            with self.subTest(permission=key):
+                merged = ET.fromstring(debug)
+                ET.SubElement(merged, "uses-permission-sdk-23", {ANDROID+"name": key})
+                self.assertFalse(all(ok for _, ok in debug_ad_manifest_checks(merged, merged=True)))
+
+    def test_ad_identifier_guard_before_initialization_required(self):
+        path = self.root / MAIN_ACTIVITY_PATH
+        source = path.read_text(encoding="utf-8")
+        guard = "if (!demo && !allowAdvertisingId) { disableAds(); return }"
+        self.write(MAIN_ACTIVITY_PATH, source.replace(guard + "\n    if (!adsInitialized)", "if (!adsInitialized)"))
+        self.assertFalse(dict(audit(self.root))["Advertising ID eligibility checked before SDK startup"])
+
+    def test_ad_identifier_guard_required(self):
+        path = "app/src/main/java/com/diegoluan/stackfactory/ads/AdReleasePolicy.kt"
+        tokens = " ".join(TOKEN_CHECKS["stackfactory/ads/AdReleasePolicy.kt"])
+        self.write(path, tokens.replace("mode == Mode.PRODUCTION", "true"))
+        self.assertFalse(dict(audit(self.root))["stackfactory/ads/AdReleasePolicy.kt"])
+
     def test_merged_permission_detected(self):
-        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="15" android:versionName="1.9.5" ')
+        merged = MANIFEST.replace(REMOVALS, '').replace('<manifest ', '<manifest package="com.diegoluan.stackfactory" android:versionCode="16" android:versionName="1.9.6" ')
         parsed = ET.fromstring(merged)
         self.assertTrue(all(ok for _, ok in manifest_checks(parsed, merged=True)))
         ET.SubElement(parsed, "uses-permission", {ANDROID+"name": TRACKING_PERMISSIONS[0]})

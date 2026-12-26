@@ -24,6 +24,19 @@ class AdReleasePolicyTest {
         }
     }
 
+    @Test fun advertisingIdRequiresProductionAdultAndBothConsentChecks() {
+        for (mode in AdReleasePolicy.Mode.entries) {
+            for (adult in listOf(false, true)) {
+                for (consent in listOf(false, true)) {
+                    for (sdk in listOf(false, true)) {
+                        assertEquals(mode == AdReleasePolicy.Mode.PRODUCTION && adult && consent && sdk,
+                            AdReleasePolicy.advertisingIdAllowed(mode, adult, consent, sdk))
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun everyConditionMustBeTrue() {
         for (approved in listOf(false, true)) {
             for (consent in listOf(false, true)) {

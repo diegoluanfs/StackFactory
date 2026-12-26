@@ -12,8 +12,8 @@ DEMO_APP = "ca-app-pub-3940256099942544~3347511713"
 LAB = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
 GAMEPLAY_LAB = "com.diegoluan.stackfactory.GameplayLabActivity"
 MILESTONE_LAB = "com.diegoluan.stackfactory.MilestoneLabActivity"
+AD_ID = "com.google.android.gms.permission.AD_ID"
 TRACKING_PERMISSIONS = (
-    "com.google.android.gms.permission.AD_ID",
     "android.permission.ACCESS_ADSERVICES_AD_ID",
     "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
     "android.permission.ACCESS_ADSERVICES_TOPICS",
@@ -34,7 +34,8 @@ TOKEN_CHECKS = {
     "stackfactory/integration/DebugIntegrationMode.kt": ("FLAG_DEBUGGABLE", "debuggable && requested", "selection == null", "firebase && !telemetry"),
     "stackfactory/privacy/AudiencePolicy.kt": ("Period.between", "age < 13", "age < 18", "band == AudienceBand.ADULT"),
     "stackfactory/privacy/AudienceStore.kt": ('putString("band", band.name)', "stackfactory_test_audience", "permitsOptionalRemote"),
-    "stackfactory/ads/AdReleasePolicy.kt": ("if (debuggable)", "Mode.DEMO", "releaseApproved && adult", "AudienceStore.permitsOptionalRemote"),
+    "stackfactory/ads/AdReleasePolicy.kt": ("if (debuggable)", "Mode.DEMO", "releaseApproved && adult", "AudienceStore.permitsOptionalRemote", "advertisingIdAllowed",
+        "mode == Mode.PRODUCTION", "canLoad(adult, consentConfirmed, sdkAllowsAds)"),
     "stackfactory/ads/AdConfig.kt": ("Mode.DEMO", "ca-app-pub-3940256099942544/9214589741",
         "ca-app-pub-3940256099942544/1033173712", "ca-app-pub-3940256099942544/5224354917",
         "ca-app-pub-9294489692358309/1370783722", "ca-app-pub-9294489692358309/6431538717",
@@ -42,6 +43,8 @@ TOKEN_CHECKS = {
     "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton(accountUid = referralUid?.takeUnless { guestAccount })", "AudienceDialog",
         "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
+        "AdReleasePolicy.advertisingIdAllowed", "AgeRestrictedTreatment.CHILD",
+        "if (!demo && !allowAdvertisingId) { disableAds(); return }", "generation != adPrivacyGeneration",
         "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel(", "audienceBand != AudienceBand.UNSET", "referralAllowed = optionalRemoteAllowed", "if (referralOpen && referralAllowed && referralUid != null)", "optionalRemoteAllowed && playGamesController.configured"),
     "stackfactory/playgames/PlayGamesController.kt": ("AudienceStore.permitsOptionalRemote", "if (!allowed() || !configured", "if (!allowed() || !authenticated", "resetLocalAuthentication"),
     "stackfactory/referral/ReferralAttribution.kt": ("AudienceStore.permitsOptionalRemote", 'workDataOf("owner_uid" to uid)', "return@thread"),
@@ -88,8 +91,12 @@ def manifest_checks(manifest, merged=False):
     milestone_names = {MILESTONE_LAB, ".MilestoneLabActivity", "MilestoneLabActivity"}
     checks.append((prefix + "no milestone lab in release", not any(
         n.get(ANDROID + "name") in milestone_names for n in app.findall("activity"))))
-    permissions = manifest.findall("uses-permission")
+    permissions = manifest.findall("uses-permission") + manifest.findall("uses-permission-sdk-23")
     names = {n.get(ANDROID + "name") for n in permissions}
+    ad_id = [n for n in permissions if n.get(ANDROID + "name") == AD_ID]
+    checks.append((prefix + "Advertising ID permission present for release", len(ad_id) == 1 and
+                   ad_id[0].tag == "uses-permission" and ad_id[0].get(TOOLS + "node") not in ("remove", "removeAll") and
+                   ad_id[0].get(ANDROID + "maxSdkVersion") is None))
     for key in TRACKING_PERMISSIONS:
         entries = [n for n in permissions if n.get(ANDROID + "name") == key]
         checks.append((prefix + key + " absent" if merged else key + " removed in merge",
@@ -99,11 +106,27 @@ def manifest_checks(manifest, merged=False):
     if merged:
         checks.append(("merged: release not debuggable", app.get(ANDROID + "debuggable") != "true"))
         checks.append(("merged: package and version correct", manifest.get("package") == "com.diegoluan.stackfactory" and
-                       manifest.get(ANDROID+"versionCode") == "15" and manifest.get(ANDROID+"versionName") == "1.9.5"))
+                       manifest.get(ANDROID+"versionCode") == "16" and manifest.get(ANDROID+"versionName") == "1.9.6"))
     return checks
 
 
-def audit(root, merged_release_manifest=None):
+def debug_ad_manifest_checks(manifest, merged=False):
+    permissions = manifest.findall("uses-permission") + manifest.findall("uses-permission-sdk-23")
+    ad_id = [n for n in permissions if n.get(ANDROID + "name") == AD_ID]
+    if merged:
+        names = {n.get(ANDROID + "name") for n in permissions}
+        app = manifest.find("application")
+        return [
+            ("merged debug: no Advertising ID permission", not ad_id),
+            ("merged debug: no AdServices tracking permissions", not names.intersection(TRACKING_PERMISSIONS)),
+            ("merged debug: demo AdMob app ID", app is not None and
+             meta(app, "com.google.android.gms.ads.APPLICATION_ID") == [DEMO_APP]),
+        ]
+    return [("debug manifest explicitly removes Advertising ID",
+             len(ad_id) == 1 and ad_id[0].tag == "uses-permission" and ad_id[0].get(TOOLS + "node") == "remove")]
+
+
+def audit(root, merged_release_manifest=None, merged_debug_manifest=None):
     root = Path(root)
     values = ET.parse(root / "app/src/main/res/values/compliance.xml").getroot()
     checks = []
@@ -112,7 +135,9 @@ def audit(root, merged_release_manifest=None):
         matches = [n for n in values.findall("bool") if n.get("name") == key]
         checks.append((key + " configured " + expected, len(matches) == 1 and (matches[0].text or "").strip() == expected))
     checks += manifest_checks(ET.parse(root / "app/src/main/AndroidManifest.xml").getroot())
-    debug_application = ET.parse(root / "app/src/debug/AndroidManifest.xml").getroot().find("application")
+    debug_manifest = ET.parse(root / "app/src/debug/AndroidManifest.xml").getroot()
+    checks += debug_ad_manifest_checks(debug_manifest)
+    debug_application = debug_manifest.find("application")
     demo_id = [n for n in debug_application.findall("meta-data")
                if n.get(ANDROID + "name") == "com.google.android.gms.ads.APPLICATION_ID"]
     checks.append(("debug manifest uses official demo AdMob app ID", len(demo_id) == 1 and
@@ -124,8 +149,8 @@ def audit(root, merged_release_manifest=None):
     checks.append(("milestone lab debug only and non-exported", len(milestone_lab) == 1 and
                    milestone_lab[0].get(ANDROID + "exported") == "false"))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
-    checks.append(("version 1.9.5 code 15", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["15"] and
-                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.5"]))
+    checks.append(("version 1.9.6 code 16", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["16"] and
+                   re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.6"]))
     for key in ("isMinifyEnabled = true", "isShrinkResources = true", 'check(file("google-services.json").isFile)', 'apply(plugin = "com.google.gms.google-services")'):
         checks.append((key, key in gradle))
     base = root / "app/src/main/java/com/diegoluan"
@@ -148,6 +173,14 @@ def audit(root, merged_release_manifest=None):
                    activity.count("MobileAds.putPublisherFirstPartyIdEnabled(false)") == 1 and
                    all(position >= 0 for position in positions) and
                    all(left < right for left, right in zip(positions, positions[1:]))))
+    id_tokens = (
+        "AdReleasePolicy.advertisingIdAllowed(", "if (!demo && !allowAdvertisingId) { disableAds(); return }",
+        "MobileAds.setRequestConfiguration(", "MobileAds.initialize(applicationContext)",
+    )
+    id_positions = [startup.find(token) for token in id_tokens]
+    checks.append(("Advertising ID eligibility checked before SDK startup",
+                   all(position >= 0 for position in id_positions) and
+                   all(left < right for left, right in zip(id_positions, id_positions[1:]))))
     checks.append(("AdMob fails closed when publisher privacy cannot be persisted",
                    bool(re.search(r'if \(!MobileAds\.putPublisherFirstPartyIdEnabled\(false\)\)\s*\{\s*failAdStartup\("publisher_privacy", "choice_not_persisted"\)\s*return\s*\}', startup))))
     auth_screen = (base / "stackfactory/auth/StackAuthScreen.kt").read_text(encoding="utf-8")
@@ -160,6 +193,8 @@ def audit(root, merged_release_manifest=None):
                    "AccountDeletionDialog(" not in activity and "sf_logout_delete" not in auth_screen))
     if merged_release_manifest:
         checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
+    if merged_debug_manifest:
+        checks += debug_ad_manifest_checks(ET.parse(merged_debug_manifest).getroot(), merged=True)
     return checks
 
 
@@ -167,9 +202,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--merged-release-manifest", type=Path)
+    parser.add_argument("--merged-debug-manifest", type=Path)
     args = parser.parse_args()
     try:
-        checks = audit(args.root, args.merged_release_manifest)
+        checks = audit(args.root, args.merged_release_manifest, args.merged_debug_manifest)
     except (OSError, ET.ParseError) as exc:
         print("FAILED: " + str(exc), file=sys.stderr)
         return 1

@@ -341,13 +341,13 @@ class InstalledArtifactTests(unittest.TestCase):
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(path.name.encode())
         (root/'app/build.gradle.kts').write_text(
-            'versionCode = 15\nversionName = "1.9.5"\n',encoding='utf-8')
+            'versionCode = 16\nversionName = "1.9.6"\n',encoding='utf-8')
         self.metadata = self.app.with_name('output-metadata.json')
         self.meta = dict(applicationId=g.PACKAGE, variantName='debug',elements=[
-            dict(type='SINGLE',filters=[],versionCode=15,versionName='1.9.5',outputFile=self.app.name)])
+            dict(type='SINGLE',filters=[],versionCode=16,versionName='1.9.6',outputFile=self.app.name)])
         self.write_meta()
         self.installed = {}
-        self.version_dump = 'Packages:\r\r\n  versionName=1.9.5\r\r\n  versionCode=15 minSdk=24 targetSdk=37\r\r\n  pkgFlags=[ DEBUGGABLE HAS_CODE ]'
+        self.version_dump = 'Packages:\r\r\n  versionName=1.9.6\r\r\n  versionCode=16 minSdk=24 targetSdk=37\r\r\n  pkgFlags=[ DEBUGGABLE HAS_CODE ]'
         self.runner_registered = True
         self.gate.device = Mock(side_effect=self.device)
         self.gate.logged = Mock(side_effect=self.install)
@@ -436,8 +436,8 @@ class InstalledArtifactTests(unittest.TestCase):
 
     def test_version_name_code_and_debug_flag_separately(self):
         dump=self.version_dump
-        for changed,error in ((dump.replace('1.9.5','1.9.4'),'versionName differs'),
-                (dump.replace('versionCode=15','versionCode=14'),'versionCode differs'),
+        for changed,error in ((dump.replace('1.9.6','1.9.5'),'versionName differs'),
+                (dump.replace('versionCode=16','versionCode=15'),'versionCode differs'),
                 (dump.replace('DEBUGGABLE','RELEASE'),'not confirmed DEBUGGABLE')):
             with self.subTest(error=error):
                 self.version_dump=changed
@@ -706,7 +706,7 @@ class LocalEvidenceTests(unittest.TestCase):
             records.append({'path':name.replace('/',chr(92)),'sha256':g.sha(file.read_bytes()).upper()})
         self.manifest=self.report.parent/'build-hashes.json'
         self.manifest.write_text(json.dumps(records),encoding='utf-8-sig')
-        self.data=dict(commit=self.commit,branch='fix/compliance-v1.9.1',
+        self.data=dict(commit=self.commit,branch='release/1.9.6-advertising-id',
                        automated_checks='LOCAL_ONLY_PASSED',
                        firebase_config_sha256=g.sha(self.config.read_bytes()),
                        build_hashes_sha256=g.sha(self.manifest.read_bytes()),

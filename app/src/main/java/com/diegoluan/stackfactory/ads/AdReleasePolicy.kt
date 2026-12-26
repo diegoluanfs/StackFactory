@@ -27,4 +27,12 @@ internal object AdReleasePolicy {
 
     fun canLoad(approved: Boolean, consentConfirmed: Boolean, sdkAllowsAds: Boolean): Boolean =
         approved && consentConfirmed && sdkAllowsAds
+
+    /** Permission in the release manifest is not permission to use the ID in every session. */
+    fun advertisingIdAllowed(
+        mode: Mode,
+        adult: Boolean,
+        consentConfirmed: Boolean,
+        sdkAllowsAds: Boolean
+    ): Boolean = mode == Mode.PRODUCTION && canLoad(adult, consentConfirmed, sdkAllowsAds)
 }

@@ -69,8 +69,8 @@ Push-Location $root
 try {
     if ($SelectedDeviceTestsOnly -and -not $DeviceTests) { throw '-SelectedDeviceTestsOnly requires -DeviceTests.' }
     if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
-    if ($HighestUsedVersionCode -ge 15) { throw 'Play Console already used code 15 or higher. Increment versionCode before generating the AAB.' }
-    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 15 before upload.' }
+    if ($HighestUsedVersionCode -ge 16) { throw 'Play Console already used code 16 or higher. Increment versionCode before generating the AAB.' }
+    if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 16 before upload.' }
     if (-not (Test-Path '.\app\google-services.json')) {
         throw 'app/google-services.json is required locally to validate Analytics. Do not commit credentials/configuration.'
     }
@@ -88,7 +88,7 @@ try {
     $head = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $head -notmatch '^[0-9a-f]{40}$') { throw 'Cannot determine Git commit.' }
     $branch = (& git branch --show-current).Trim()
-    if ($LASTEXITCODE -ne 0 -or $branch -ne 'fix/compliance-v1.9.1') { throw 'Switch to fix/compliance-v1.9.1 first.' }
+    if ($LASTEXITCODE -ne 0 -or $branch -ne 'release/1.9.6-advertising-id') { throw 'Switch to release/1.9.6-advertising-id first.' }
     $dirty = @(& git status --porcelain)
     if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Working tree must be clean. Commit or review local changes; this script never resets files.' }
 
@@ -124,7 +124,21 @@ try {
             }
         }
         if (-not $merged) { throw 'Merged release manifest not found after assembleRelease.' }
-        Run-Step '07b-merged-release-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root,'--merged-release-manifest',$merged.FullName)
+        $debugManifestPaths = @(
+            'app\build\intermediates\packaged_manifests\debug',
+            'app\build\intermediates\merged_manifests\debug',
+            'app\build\intermediates\merged_manifest\debug'
+        )
+        $mergedDebug = $null
+        foreach ($path in $debugManifestPaths) {
+            if (Test-Path $path) {
+                $mergedDebug = Get-ChildItem $path -Filter AndroidManifest.xml -File -Recurse |
+                    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+                if ($mergedDebug) { break }
+            }
+        }
+        if (-not $mergedDebug) { throw 'Merged debug manifest not found after assembleDebugAndroidTest.' }
+        Run-Step '07b-merged-release-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root,'--merged-release-manifest',$merged.FullName,'--merged-debug-manifest',$mergedDebug.FullName)
         Run-Step '08-dependencies' $wrapper @(':app:dependencies','--configuration','releaseRuntimeClasspath','--console=plain')
 
         # Store only hashes of local build reports, not signing materials or credentials.

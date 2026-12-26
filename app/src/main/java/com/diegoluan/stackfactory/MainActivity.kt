@@ -114,6 +114,7 @@ import com.diegoluan.stackfactory.game.StackTechniqueButton
 import com.diegoluan.stackfactory.notifications.MissionReminderScheduler
 import com.diegoluan.stackfactory.ui.theme.StackFactoryTheme
 import kotlinx.coroutines.delay
+import com.google.android.gms.ads.AgeRestrictedTreatment
 import com.google.android.gms.ads.MobileAds
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -169,6 +170,8 @@ open class MainActivity : ComponentActivity() {
     private var initializingAds = false
     private var adsInitialized = false
     private var publisherIdDisabled = false
+    private var releaseAdPrivacyConfigured = false
+    @Volatile private var adPrivacyGeneration = 0L
     // Main-thread diagnostic state. Only the isolated demo lab can read it.
     private var adStartupStage = "not_started"
     private var adStartupFailure: String? = null
@@ -414,16 +417,22 @@ open class MainActivity : ComponentActivity() {
         try {
             val info = UserMessagingPlatform.getConsentInformation(this)
             val params = ConsentRequestParameters.Builder().build()
+            val generation = adPrivacyGeneration
             info.requestConsentInfoUpdate(this, params, {
-                if (!isUiActive()) {
+                if (generation != adPrivacyGeneration) return@requestConsentInfoUpdate
+                if (!AdReleasePolicy.approved(this)) {
+                    consentRequested = false
+                    adsConsentConfirmed = false
+                    disableAds()
+                } else if (!isUiActive()) {
                     consentRequested = false
                 } else {
                     try {
                         updatePrivacyOptions()
                         UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { formError ->
-                            if (!isFinishing && !isDestroyed) {
+                            if (generation == adPrivacyGeneration && !isFinishing && !isDestroyed) {
                                 optionalOperation("privacy status") { updatePrivacyOptions() }
-                                adsConsentConfirmed = formError == null
+                                adsConsentConfirmed = formError == null && AdReleasePolicy.approved(this)
                                 if (adsConsentConfirmed) updateAdsAvailability()
                                 else disableAds()
                             }
@@ -436,7 +445,7 @@ open class MainActivity : ComponentActivity() {
             }, { error ->
                 Log.w(LOG_TAG, "UMP: ${error.message}")
                 // Do not initiate ads when this session's consent refresh fails.
-                if (!isFinishing && !isDestroyed) {
+                if (generation == adPrivacyGeneration && !isFinishing && !isDestroyed) {
                     consentRequested = false
                     adsConsentConfirmed = false
                     optionalOperation("privacy status") { updatePrivacyOptions() }
@@ -464,12 +473,13 @@ open class MainActivity : ComponentActivity() {
         privacyFormActive = true
         adsConsentConfirmed = false
         disableAds()
+        val generation = adPrivacyGeneration
         try {
             UserMessagingPlatform.showPrivacyOptionsForm(this) { error ->
                 privacyFormActive = false
-                if (!isFinishing && !isDestroyed) {
+                if (generation == adPrivacyGeneration && !isFinishing && !isDestroyed) {
                     optionalOperation("privacy status") { updatePrivacyOptions() }
-                    adsConsentConfirmed = error == null
+                    adsConsentConfirmed = error == null && AdReleasePolicy.approved(this)
                     if (adsConsentConfirmed) updateAdsAvailability()
                     else Log.w(LOG_TAG, "UMP: ${error?.message}")
                 }
@@ -481,9 +491,21 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun disableAds() {
+        adPrivacyGeneration++
         adsReady = false
         optionalOperation("clear interstitial") { if (::adManager.isInitialized) adManager.clear() }
         optionalOperation("clear rewarded") { if (::rewardedAdManager.isInitialized) rewardedAdManager.clear() }
+        // Do not touch an unused SDK on a fresh underage/unknown-age session.
+        // If release ads were configured previously, apply the most restrictive
+        // treatment before another session can make any requests.
+        if (releaseAdPrivacyConfigured) {
+            optionalOperation("restrict ad identifier") {
+                MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder()
+                    .setAgeRestrictedTreatment(AgeRestrictedTreatment.CHILD)
+                    .setPublisherPrivacyPersonalizationState(RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED)
+                    .build())
+            }
+        }
     }
 
     private fun failAdStartup(stage: String, reason: String) {
@@ -497,28 +519,45 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun updateAdsAvailability() {
-        if (!AdReleasePolicy.approved(this)) { disableAds(); return }
-        val demo = AdReleasePolicy.isDemo(this)
+        val mode = AdReleasePolicy.mode(this)
+        if (mode == AdReleasePolicy.Mode.OFF) { disableAds(); return }
+        val demo = mode == AdReleasePolicy.Mode.DEMO
         if (isFinishing || isDestroyed || privacyFormActive || (!demo && !adsConsentConfirmed)) return
         try {
-            if (!demo && !AdReleasePolicy.canLoad(AdReleasePolicy.approved(this), adsConsentConfirmed,
-                    UserMessagingPlatform.getConsentInformation(this).canRequestAds())) {
-                disableAds()
-                return
-            }
+            val sdkAllowsAds = demo || UserMessagingPlatform.getConsentInformation(this).canRequestAds()
+            val allowAdvertisingId = AdReleasePolicy.advertisingIdAllowed(
+                mode, AudienceStore.permitsOptionalRemote(this), adsConsentConfirmed, sdkAllowsAds
+            )
+            if (!demo && !allowAdvertisingId) { disableAds(); return }
+            if (adsReady || initializingAds) return
+            adStartupStage = "request_configuration"
+            // Keep contextual ads and content rating G; UMP determines which ad
+            // serving mode is permitted. Do not turn on personalized advertising.
+            // Only a consent-eligible adult release session may remove the ID restriction.
+            releaseAdPrivacyConfigured = !demo
+            MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder()
+                .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
+                .setAgeRestrictedTreatment(
+                    if (demo || allowAdvertisingId) AgeRestrictedTreatment.UNSPECIFIED
+                    else AgeRestrictedTreatment.CHILD
+                )
+                .setPublisherPrivacyPersonalizationState(RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED)
+                .build())
             if (!adsInitialized) {
-                if (initializingAds) return
                 initializingAds = true
                 adStartupFailure = null
-                adStartupStage = "request_configuration"
-                // Same conservative non-personalized configuration for every ad format.
-                MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder()
-                    .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
-                    .setPublisherPrivacyPersonalizationState(RequestConfiguration.PublisherPrivacyPersonalizationState.DISABLED)
-                    .build())
                 adStartupStage = "initializing_sdk"
+                val generation = adPrivacyGeneration
                 Thread {
                     try {
+                        // A privacy or audience change can cancel scheduled initialization.
+                        if (generation != adPrivacyGeneration || AdReleasePolicy.mode(this@MainActivity) != mode) {
+                            runOnUiThread {
+                                initializingAds = false
+                                if (!isDestroyed && !isFinishing) updateAdsAvailability()
+                            }
+                            return@Thread
+                        }
                         MobileAds.initialize(applicationContext) {
                             runOnUiThread {
                                 initializingAds = false

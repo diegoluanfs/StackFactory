@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import zipfile
 
-from test_compliance_audit import MANIFEST, REMOVALS
+from test_compliance_audit import MANIFEST, REMOVALS, AD_ID_DECLARATION
 from verify_release_aab import (
     MAP_ENTRY, check_signature_output, fingerprint, signer_sha256,
     verify_archive, verify_manifest, version_from_source,
@@ -12,7 +12,7 @@ from verify_release_aab import (
 
 CERT = "AB:" * 31 + "AB"
 MANIFEST_RELEASE = MANIFEST.replace(REMOVALS, "").replace(
-    "<manifest ", '<manifest package="com.diegoluan.stackfactory" android:versionCode="15" android:versionName="1.9.5" '
+    "<manifest ", '<manifest package="com.diegoluan.stackfactory" android:versionCode="16" android:versionName="1.9.6" '
 ).replace("<application ", '<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="37"/><application ')
 
 
@@ -33,31 +33,35 @@ class ReleaseAabVerifyTest(unittest.TestCase):
         return target
 
     def test_manifest_passes(self):
-        self.assertGreater(verify_manifest(MANIFEST_RELEASE, "1.9.5", 15), 10)
+        self.assertGreater(verify_manifest(MANIFEST_RELEASE, "1.9.6", 16), 10)
 
     def test_old_version_rejected(self):
         with self.assertRaisesRegex(ValueError, "versionCode"):
-            verify_manifest(MANIFEST_RELEASE.replace('versionCode="15"', 'versionCode="14"'), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace('versionCode="16"', 'versionCode="15"'), "1.9.6", 16)
 
     def test_wrong_package_rejected(self):
         with self.assertRaisesRegex(ValueError, "application ID"):
-            verify_manifest(MANIFEST_RELEASE.replace("com.diegoluan.stackfactory", "com.example.other"), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace("com.diegoluan.stackfactory", "com.example.other"), "1.9.6", 16)
 
     def test_debuggable_rejected(self):
         with self.assertRaisesRegex(ValueError, "Debuggable"):
-            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:debuggable="true" '), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:debuggable="true" '), "1.9.6", 16)
 
     def test_test_only_rejected(self):
         with self.assertRaisesRegex(ValueError, "Test-only"):
-            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:testOnly="true" '), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace("<application ", '<application android:testOnly="true" '), "1.9.6", 16)
 
     def test_target_sdk_rejected(self):
         with self.assertRaisesRegex(ValueError, "target SDK"):
-            verify_manifest(MANIFEST_RELEASE.replace('targetSdkVersion="37"', 'targetSdkVersion="36"'), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace('targetSdkVersion="37"', 'targetSdkVersion="36"'), "1.9.6", 16)
 
     def test_manifest_compliance_rejected(self):
         with self.assertRaisesRegex(ValueError, "manifest audit failed"):
-            verify_manifest(MANIFEST_RELEASE.replace('firebase_analytics_collection_enabled" android:value="false"', 'firebase_analytics_collection_enabled" android:value="true"'), "1.9.5", 15)
+            verify_manifest(MANIFEST_RELEASE.replace('firebase_analytics_collection_enabled" android:value="false"', 'firebase_analytics_collection_enabled" android:value="true"'), "1.9.6", 16)
+
+    def test_missing_release_ad_id_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Advertising ID permission"):
+            verify_manifest(MANIFEST_RELEASE.replace(AD_ID_DECLARATION, ""), "1.9.6", 16)
 
     def test_archive_mapping_match(self):
         mapping = self.root / "mapping.txt"
@@ -104,8 +108,8 @@ class ReleaseAabVerifyTest(unittest.TestCase):
     def test_source_version(self):
         source = self.root / "app/build.gradle.kts"
         source.parent.mkdir()
-        source.write_text('versionCode = 15\nversionName = "1.9.5"\n', encoding="utf-8")
-        self.assertEqual(version_from_source(self.root), ("1.9.5", 15))
+        source.write_text('versionCode = 16\nversionName = "1.9.6"\n', encoding="utf-8")
+        self.assertEqual(version_from_source(self.root), ("1.9.6", 16))
 
 
 if __name__ == "__main__":

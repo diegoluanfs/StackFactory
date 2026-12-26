@@ -1,11 +1,11 @@
-# StackFactory 1.9.5 — integração e aceite
+# StackFactory 1.9.6 — integração e aceite
 
 ## Versão e configuração
 
-VersionName 1.9.5; versionCode 15. O maior código utilizado precisa ser menor que 15. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 15, aumente-o.
+VersionName 1.9.6; versionCode 16. O maior código utilizado precisa ser menor que 16. Verifique a biblioteca de artefatos de todas as trilhas antes do upload; se houver código maior ou igual a 16, aumente-o.
 AGP, SDK, R8, minificação e redução de recursos preservados.
 
-- AdMob release: unidades reais existentes, somente após informação de idade adulta e UMP permitindo anúncios. Configuração G, não personalizada e sem Publisher First Party ID; sem AD_ID ou permissões AdServices. Não é garantia de fill ou aprovação.
+- AdMob release: unidades reais existentes, somente após informação de idade adulta e UMP permitindo anúncios. Configuração G, não personalizada e sem Publisher First Party ID; AD_ID no manifesto de release, sem permissão no debug; AdServices e coleta de AD_ID pelo Analytics continuam desativados. Não é garantia de fill, eCPM ou aprovação.
 - Analytics: consentimento v3 explícito, separado de publicidade e backup; começa negado. Adults opt-in podem enviar eventos GA4 e Crashlytics release. Debug Firebase explícito usa DebugView, sem Crashlytics e sem anúncios comerciais. Não envie novo evento duplicado ao Firestore por UID; manter exclusão das filas legadas.
 - Público pretendido: adolescentes e adultos. Data de nascimento neutra e sem preenchimento automático; salvo somente o grupo etário local, fora do backup. Sem anúncios comerciais ou Analytics/Crashlytics opcional para menores de 18 ou idade desconhecida; jogo preservado. Não é certificação de conformidade para contas, classificação ou dados necessários aos serviços.
 - Compra real: permanece pendente do backend de verificação e teste de licença. Laboratório Debug disponível.
@@ -49,14 +49,14 @@ A edição de produção e o launcher de debug exigem uma conta autenticada. Ape
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\INSTALAR-DEBUG.ps1 -Serial emulator-5554
 ```
 
-Confirme na tela de login e no topo do menu a versão 1.9.5, build 15, DEBUG. O script valida a versão do pacote instalado e compara o SHA-256 com o APK gerado quando o emulador permite ler o arquivo. Não apaga dados nem desinstala o jogo. Durante a partida, valide MENU/cancelar (retoma), pausa/voltar/cancelar (permanece pausado), botão Voltar do Android e confirmação (registra a pontuação e encerra uma única vez).
+Confirme na tela de login e no topo do menu a versão 1.9.6, build 16, DEBUG. O script valida a versão do pacote instalado e compara o SHA-256 com o APK gerado quando o emulador permite ler o arquivo. Não apaga dados nem desinstala o jogo. Durante a partida, valide MENU/cancelar (retoma), pausa/voltar/cancelar (permanece pausado), botão Voltar do Android e confirmação (registra a pontuação e encerra uma única vez).
 
 
 ## Cadastro ou login rejeitado pelo Firebase
 
 No projeto `stackfactory-67027`, confirme Authentication > Sign-in method > Email/Password habilitado (não apenas Email link), cadastro de novos usuários permitido e política de senha compatível. Google precisa permanecer habilitado. Verifique restrições da chave de API, rede do emulador e configuração do aplicativo se o código indicar problemas de autorização. Não desative App Check, políticas de senha ou proteções antiabuso como solução genérica.
 
-Instale a build 15, reproduza a falha sem compartilhar credenciais e execute:
+Instale a build 16, reproduza a falha sem compartilhar credenciais e execute:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\qualitylab\DIAGNOSTICAR-AUTH.ps1 -Serial emulator-5554
@@ -67,7 +67,7 @@ O script imprime exclusivamente os códigos e operações sanitizados do StackAu
 ### Firebase Authentication: evidence to collect
 The live Console showed Email/Password enabled after the provider change; verify actual end-to-end device behavior. Use an authorized test email, an eight-character or longer password matching the server policy, and an online debug emulator. Create account, confirm its presence in Authentication > Users, sign out, sign in with the same email, and request password reset. Do not share credentials. Google sign-in is independent: check the actual debug signing certificate against Firebase project settings and the Android OAuth clients. `DIAGNOSTICAR-AUTH.ps1` reports codes without raw logs.
 
-## Homologação consolidada (automação 1.9.5)
+## Homologação consolidada (automação 1.9.6)
 
 Na raiz, Windows, com Java, Android SDK/ADB, Python 3.12, Node.js e Firebase CLI
 já instalados, um AVD descartável, desbloqueado, sem usuário Firebase ativo
@@ -325,3 +325,17 @@ jogabilidade observada) e os resultados de pausa no console.
 - O Auth Lab da release inclui `passwordResetChangesPasswordAndPreservesUid`: cria conta sintética em projeto demo, solicita redefinição, valida o código local, altera a senha, comprova rejeição da anterior e autenticação da nova no mesmo UID. Não envia e-mails reais.
 - No dispositivo online, confirme o envio para um endereço de teste e a entrega efetiva (inclusive spam), abra o link gerenciado pelo Firebase e entre com a nova senha. O aceite do SDK não comprova entrega do e-mail. Confira Authentication > Templates > Password reset e os provedores habilitados se a entrega falhar.
 - A exclusão autenticada fica somente em Minha conta > Privacidade e dados. Digitar EXCLUIR habilita o envio; Cancelar e logout não enviam solicitação. Antes do login o formulário público continua acessível. Testes UI usam callbacks simulados e nunca enviam pedidos reais.
+
+
+## 1.9.6 — Advertising ID com proteção por idade e consentimento (aceite pendente)
+
+- A versão 1.9.5 / código 15 permanece intacta, inclusive seu AAB e mapping. Esta branch tem código 16; confirme que 16 ainda não foi utilizado em qualquer trilha ou rascunho.
+- A permissão AD_ID é declarada no manifesto principal e removida explicitamente pelo overlay debug. O gate verifica os dois manifestos mesclados, e a instrumentação confere a lista de permissões do APK debug instalado. O verificador de AAB exige a permissão no release.
+- O identificador é disponibilizado ao SDK somente através do caminho de anúncios release elegível: adulto, UMP atualizado/confirmado e canRequestAds. Não ler, registrar, armazenar ou enviar o identificador manualmente. A autorização no manifesto é global ao processo, não uma autorização por sessão; a ausência de transmissão por SDKs antes da idade/consentimento precisa de evidência no release real.
+- Manter personalização desabilitada (PPT), classificação G, Publisher First Party ID desabilitado, demais permissões AdServices removidas, Firebase Analytics sem coleta de AD_ID, compras desabilitadas. A disponibilização de AAID não garante fill nem receita. Não confundir canRequestAds com consentimento para anúncios personalizados; UMP e o SDK determinam a modalidade de anúncio disponível.
+- Em dispositivo descartável ou devidamente autorizado como dispositivo de teste no AdMob, instalar o release assinado obtido pela faixa interna. Confirmar a indicação **Test Ad** antes de qualquer teste de anúncios; não clicar nos criativos nem automatizar impressões faturáveis. Não utilizar contas pessoais para os testes de idade/consentimento.
+- Antes de qualquer anúncio, validar: instalação nova sem idade, idade desconhecida, criança e adolescente; nenhum carregamento de anúncio de produção ou transmissão de AAID. Validar adulto sem consentimento atualizado, formulário indisponível e erro de rede; não liberar anúncios quando falhar o gate. A recusa de um consentimento não implica que anúncios limitados sejam proibidos se UMP permitir; não forçar personalização.
+- Validar adulto elegível, banners/intersticial/rewarded demo, mudança de idade após anúncios, alteração ou revogação das opções de privacidade, reinício e retorno do segundo plano. Pedidos pendentes devem ser invalidados após a mudança; não exibir ou solicitar novos anúncios quando a sessão não for elegível. O dispositivo pode excluir/redefinir o identificador; não contornar esse controle.
+- Verificar fontes de dados e comportamento dos SDKs (inclusive providers de inicialização) em dispositivo real; ausência de anúncios visíveis ou testes estáticos não prova ausência de transmissão de identificadores. Não coletar/exportar IDs reais nas evidências.
+- Revisar finalidades do Advertising ID, Segurança dos dados e política de privacidade no console para refletir os usos efetivos dos SDKs e os artefatos ativos. Manter público real 13+ e proteções dos menores. Não marcar ausência de coleta só por desabilitar personalização. Não enviar para produção antes desse aceite.
+- Referências: https://developers.google.com/admob/android/privacy/ad-serving-modes ; https://developers.google.com/admob/android/privacy/play-data-disclosure ; https://developers.google.com/admob/android/targeting ; https://support.google.com/googleplay/android-developer/answer/11043825
