@@ -79,8 +79,13 @@ def verify_menu_exit(log, smoke=False):
     if smoke:
         if lines.count('SF_AUTO PAUSE_POLICY_SMOKE_OK')!=1:
             raise RuntimeError('Missing unique pause policy smoke evidence')
-        finished=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]*',line)]
-        restarted=[line for line in events if re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]*',line)]
+        if lines.count('SF_AUTO EXIT_DEFEAT_POLICY_OK')!=1:
+            raise RuntimeError('Missing unique natural defeat policy smoke evidence')
+        def defeat_evidence(phase):
+            pattern=rf'SF_AUTO EXIT_{phase}_REACHED taps=([1-9][0-9]*) lifeLosses=([1-9][0-9]*) lives=0 skills=([0-9]+)'
+            return [line for line in events if (m:=re.fullmatch(pattern,line)) and int(m[2])<=int(m[1])]
+        finished=defeat_evidence('FINISHED')
+        restarted=defeat_evidence('RESTART')
         valid=len(finished)==len(restarted)==1 and any(events==sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
             +sequence(route)+[f'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route={route}',
             'SF_AUTO EXIT_FINISHED_PLAYING',finished[0]]+sequence('finished')

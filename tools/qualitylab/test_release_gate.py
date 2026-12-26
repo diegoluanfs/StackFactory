@@ -29,11 +29,11 @@ def menu_sequence(route='hud'):
 
 
 def menu_smoke_evidence():
-    return '\n'.join(['SF_AUTO PAUSE_POLICY_SMOKE_OK']+menu_sequence()+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
+    return '\n'.join(['SF_AUTO PAUSE_POLICY_SMOKE_OK','SF_AUTO EXIT_DEFEAT_POLICY_OK']+menu_sequence()+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=playing route=hud']
         +menu_sequence('pause')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=paused route=pause',
-        'SF_AUTO EXIT_FINISHED_PLAYING','SF_AUTO EXIT_FINISHED_REACHED taps=8']
+        'SF_AUTO EXIT_FINISHED_PLAYING','SF_AUTO EXIT_DEFEAT_PLACEMENT origin=finished taps=8 score=5 lives=0 lifeLosses=3 shieldLosses=0','SF_AUTO EXIT_FINISHED_REACHED taps=8 lifeLosses=3 lives=0 skills=0']
         +menu_sequence('finished')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=finished route=finished',
-        'SF_AUTO EXIT_RESTART_PLAYING','SF_AUTO EXIT_RESTART_REACHED taps=9','SF_AUTO EXIT_RESTART_TAPPED']
+        'SF_AUTO EXIT_RESTART_PLAYING','SF_AUTO EXIT_DEFEAT_WAIT origin=restarted remaining=84s taps=0','SF_AUTO EXIT_DEFEAT_SKILL origin=restarted count=1','SF_AUTO EXIT_DEFEAT_PLACEMENT origin=restarted taps=9 score=6 lives=0 lifeLosses=3 shieldLosses=0','SF_AUTO EXIT_RESTART_REACHED taps=9 lifeLosses=3 lives=0 skills=1','SF_AUTO EXIT_RESTART_TAPPED']
         +menu_sequence('hud')+['SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=restarted route=hud'])
 
 
@@ -613,7 +613,13 @@ class GameplayDiagnosticsTests(unittest.TestCase):
             g.verify_menu_exit(evidence.replace('SF_AUTO PAUSE_POLICY_SMOKE_OK',''),smoke=True)
         with self.assertRaisesRegex(RuntimeError,'return-to-menu sequence'):
             g.verify_menu_exit(evidence.split('SF_AUTO EXIT_REQUEST route=pause')[0],smoke=True)
-        for incomplete in (evidence.split('SF_AUTO EXIT_FINISHED_PLAYING')[0],
+        with self.assertRaisesRegex(RuntimeError,'natural defeat policy smoke'):
+            g.verify_menu_exit(evidence.replace('SF_AUTO EXIT_DEFEAT_POLICY_OK',''),smoke=True)
+        for incomplete in (evidence.replace('taps=8 lifeLosses=3','taps=8 lifeLosses=0'),
+                           evidence.replace('taps=8 lifeLosses=3','taps=8 lifeLosses=9'),
+                           evidence.replace('lives=0 skills=1','lives=1 skills=1'),
+                           evidence.replace('taps=9 lifeLosses=3 lives=0 skills=1','taps=9'),
+                           evidence.split('SF_AUTO EXIT_FINISHED_PLAYING')[0],
                            evidence.replace('EXIT_FINISHED_REACHED taps=8','EXIT_FINISHED_REACHED taps=0'),
                            evidence.replace('RETURN_MENU_CONFIRMED route=finished','RETURN_MENU_CONFIRMED route=hud'),
                            evidence.replace('EXIT_FINISHED_PLAYING\n',''),
@@ -824,6 +830,8 @@ class VisualProgressTests(unittest.TestCase):
         self.progress.tick(1,menu_smoke_evidence().splitlines())
         for detail in ('Dialogo de saida localizado','Saida ativa validada (1/4)','Saida pausada validada (2/4)',
                        'Jogando ate o fim de jogo','Fim de jogo observado','Saida apos fim de jogo validada (3/4)',
+                       'Derrota controlada | vidas: 0 | pontos: 5 | toques: 8','Habilidade gratuita selecionada (1); retomando partida',
+                       'Derrota controlada | limite restante: 01:24 | toques: 0',
                        'Reiniciando partida; validando transicao','Saida apos reinicio validada (4/4)'):
             self.assertIn(detail,self.stream.getvalue())
         self.assertEqual(self.progress.finished_goals,set())

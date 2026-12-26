@@ -253,8 +253,18 @@ para título, reinício e retorno ao menu. Após o último toque, a automação
 aguarda 1,5 s, exige duas observações consistentes do controle acionável
 separadas por pelo menos 350 ms e só então toca uma vez. Se a saída falhar,
 não tenta sair por outro caminho para mascarar a falha. O terceiro cenário
-atinge o fim de jogo com toques reais no tabuleiro (até 60 s), sem alterar
-pontuação ou vidas diretamente. O quarto repete o fim de jogo, toca no
+atinge o fim de jogo com toques físicos no tabuleiro (até 90 s por cenário),
+usando apenas uma observação de geometria do renderizador de debug para
+mirar erros e jogadas fora do centro. Pontuação, vidas e escudo continuam
+sendo alterados exclusivamente pelas regras normais do jogo. Cada toque
+é acompanhado por mudanças reais de pontuação, vidas ou escudo; três
+toques consecutivos sem confirmação reprovam o cenário. Quando surge a
+habilidade gratuita, o teste identifica um cartão acionável pelo título
+e pelos limites de seu controle, confirma o fechamento da escolha e só
+então retoma a partida. A mesma identificação é usada no soak. O console
+mostra seleção de habilidade, vidas, pontos e toques. O relatório exige
+perda de vidas observada, vidas finais iguais a zero e os controles reais
+da tela de fim de jogo. O quarto repete o fim de jogo, toca no
 botão de reinício e chama imediatamente a rotina de saída, reproduzindo a
 transição que pode ocorrer no término da partida cronometrada. A evidência `EXIT_SMOKE_ONLY_PASSED` aprova somente
 essa navegação nos quatro cenários; não substitui o soak nem o gate

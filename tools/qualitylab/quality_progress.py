@@ -195,12 +195,20 @@ class Progress:
                     detail = 'Menu confirmado; verificando resultado'
                 elif line == 'SF_AUTO EXIT_FINISHED_PLAYING':
                     detail = 'Jogando ate o fim de jogo'
-                elif re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]*', line):
+                elif re.fullmatch(r'SF_AUTO EXIT_FINISHED_REACHED taps=[1-9][0-9]* lifeLosses=[1-9][0-9]* lives=0 skills=[0-9]+', line):
                     detail = 'Fim de jogo observado'
                 elif line == 'SF_AUTO EXIT_RESTART_PLAYING':
                     detail = 'Jogando ate o fim para testar reinicio'
-                elif re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]*', line):
+                elif re.fullmatch(r'SF_AUTO EXIT_RESTART_REACHED taps=[1-9][0-9]* lifeLosses=[1-9][0-9]* lives=0 skills=[0-9]+', line):
                     detail = 'Fim de jogo observado antes do reinicio'
+                elif m:=re.fullmatch(r'SF_AUTO EXIT_DEFEAT_WAIT origin=(finished|restarted) remaining=(\d+)s taps=(\d+)', line):
+                    detail = f'Derrota controlada | limite restante: {duration(int(m[2]))} | toques: {m[3]}'
+                elif m:=re.fullmatch(r'SF_AUTO EXIT_DEFEAT_PLACEMENT origin=(finished|restarted) taps=(\d+) score=(\d+) lives=(\d+) lifeLosses=(\d+) shieldLosses=(\d+)', line):
+                    detail = f'Derrota controlada | vidas: {m[4]} | pontos: {m[3]} | toques: {m[2]}'
+                elif m:=re.fullmatch(r'SF_AUTO EXIT_DEFEAT_SKILL origin=(finished|restarted) count=(\d+)', line):
+                    detail = f'Habilidade gratuita selecionada ({m[2]}); retomando partida'
+                elif m:=re.fullmatch(r'SF_AUTO EXIT_DEFEAT_UNACKNOWLEDGED origin=(finished|restarted) taps=(\d+) consecutive=(\d+)', line):
+                    detail = f'Toque sem confirmacao ({m[3]}/3); verificando tabuleiro'
                 elif line == 'SF_AUTO EXIT_RESTART_TAPPED':
                     detail = 'Reiniciando partida; validando transicao'
                 elif re.fullmatch(r'SF_AUTO EXIT_ROUND_TRIP_CONFIRMED origin=(playing|paused|finished|restarted) route=(hud|pause|finished)', line):
