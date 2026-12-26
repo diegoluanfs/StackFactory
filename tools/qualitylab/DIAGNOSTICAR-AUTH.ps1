@@ -32,15 +32,26 @@ $signer = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory -ErrorAction S
     Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } |
     Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if ($signer -and (Test-Path -LiteralPath $apk)) {
-    $certificate = @(& $signer verify --print-certs $apk 2>$null)
-    if ($LASTEXITCODE -eq 0) {
-        $sha = [regex]::Match(($certificate -join [Environment]::NewLine), '(?mi)^Signer #1 certificate SHA-1 digest:\s*([a-f0-9:]{40,59})\s*$')
+    # Windows PowerShell 5 treats even JVM warnings on stderr as errors under Stop.
+    # Keep native exit status separate from stderr and preserve independent diagnostics.
+    $previousPreference = $ErrorActionPreference
+    $signerExit = -1
+    try {
+        $ErrorActionPreference = 'Continue'
+        $certificate = @(& $signer verify --print-certs $apk 2>&1)
+        $signerExit = $LASTEXITCODE
+    } catch { Write-Warning 'Could not launch APK signer. Continuing independent diagnostics.' }
+    finally { $ErrorActionPreference = $previousPreference }
+    if ($signerExit -eq 0) {
+        Write-Host 'Local APK signature verified.'
+        $sha = [regex]::Match(($certificate -join [Environment]::NewLine), '(?mi)^\s*[^\r\n]*?certificate\s+SHA[- ]?1(?:\s+digest)?\s*:\s*([a-f0-9:]{40,59})\s*$')
         if ($sha.Success) {
             $sha1 = ($sha.Groups[1].Value -replace ':', '').ToLowerInvariant()
             Write-Host "Debug APK certificate SHA-1: $sha1"
             if ($null -ne $certs) { Write-Host ("SHA-1 present in JSON Android OAuth clients: " + ($certs -contains $sha1)) }
         }
-        $sha256 = [regex]::Match(($certificate -join [Environment]::NewLine), '(?mi)^Signer #1 certificate SHA-256 digest:\s*([a-f0-9:]{64,95})\s*$')
+        if (-not $sha.Success) { Write-Warning 'SHA-1 not found in signer output. Use gradlew :app:signingReport --console=plain and compare the Debug SHA-1 in Firebase.' }
+        $sha256 = [regex]::Match(($certificate -join [Environment]::NewLine), '(?mi)^\s*[^\r\n]*?certificate\s+SHA[- ]?256(?:\s+digest)?\s*:\s*([a-f0-9:]{64,95})\s*$')
         if ($sha256.Success) { Write-Host ("Debug APK certificate SHA-256: " + $sha256.Groups[1].Value) }
     } else { Write-Warning 'Local APK signature could not be verified.' }
 } else { Write-Warning 'Build the debug APK first to compare its signing certificate with Firebase.' }
@@ -74,7 +85,7 @@ $found = 0
 foreach ($line in $log) {
     $match = [regex]::Match([string]$line, '\bauth_failure operation=(LOGIN|REGISTER|RESET|GOOGLE|EMAIL) code=(ERROR_[A-Z0-9_]{1,80})\b')
     if ($match.Success) { Write-Host $match.Value; $found++; continue }
-    $match = [regex]::Match([string]$line, '\bauth_success operation=(LOGIN|REGISTER|GOOGLE)\b|\bauth_request_accepted operation=RESET\b')
+    $match = [regex]::Match([string]$line, '\bauth_success operation=(LOGIN|REGISTER|GOOGLE)\b|\bauth_request_(?:started|accepted) operation=RESET\b')
     if ($match.Success) { Write-Host $match.Value; $found++ }
 }
 if ($found -eq 0) {

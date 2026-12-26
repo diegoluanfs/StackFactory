@@ -39,7 +39,7 @@ TOKEN_CHECKS = {
         "ca-app-pub-3940256099942544/1033173712", "ca-app-pub-3940256099942544/5224354917",
         "ca-app-pub-9294489692358309/1370783722", "ca-app-pub-9294489692358309/6431538717",
         "ca-app-pub-9294489692358309/6331035166"),
-    "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton()", "AudienceDialog",
+    "stackfactory/MainActivity.kt": ("AdReleasePolicy.approved", "PrivacyCenterButton(accountUid = referralUid?.takeUnless { guestAccount })", "AudienceDialog",
         "onIdentityAvailable", "StackTechniqueButton()", "canRequestAds()", "MAX_AD_CONTENT_RATING_G",
         "PublisherPrivacyPersonalizationState.DISABLED", "putPublisherFirstPartyIdEnabled(false)",
         "else StackAuthGate(stackAuthController, content = gameContent)", "FLAG_DEBUGGABLE", "StatisticsConsentDialog", "AppVersionLabel(", "audienceBand != AudienceBand.UNSET", "referralAllowed = optionalRemoteAllowed", "if (referralOpen && referralAllowed && referralUid != null)", "optionalRemoteAllowed && playGamesController.configured"),
@@ -54,7 +54,8 @@ TOKEN_CHECKS = {
     "stackfactory/auth/StackAuthController.kt": ("user?.isAnonymous == false", "createUserWithEmailAndPassword", "signInWithEmailAndPassword", "linkWithCredential", "sendPasswordResetEmail", "publishUser(null)", "reportAuthFailure", "prepareIdentityChange", "FLAG_DEBUGGABLE", "diagnosticCode", "ERROR_FIREBASE_NOT_CONFIGURED"),
     "stackfactory/auth/AuthFailurePolicy.kt": ("ERROR_OPERATION_NOT_ALLOWED", "ERROR_NETWORK_REQUEST_FAILED", "ERROR_WEAK_PASSWORD", "safeCode", "ERROR_TOO_MANY_REQUESTS"),
     "stackfactory/telemetry/StatisticsConsentDialog.kt": ("onChoice(true)", "onChoice(false)"),
-    "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6"),
+    "stackfactory/account/PrivacyCenter.kt": ("https://github.com/diegoluanfs/Politicas-de-Privacidade/", "https://forms.gle/V2kZ2H2GVbAQAjdr6", "sf_privacy_delete_account", "sf_privacy_delete_web"),
+    "stackfactory/account/AccountDeletionDialog.kt": ("deletionConfirmed(confirmation)", "sf_delete_confirmation", "sf_delete_submit", "auth.currentUser", "account_deletion_requests"),
     "stackfactory/telemetry/StackTelemetry.kt": ("sf_telemetry_compliance_approved", "TelemetryReleasePolicy.canCollect",
         "enabled && !isCollectionApproved(app)", "AudienceStore.permitsOptionalRemote(context)",
         "telemetry_opt_in_v3", "shouldOfferConsent", "recordConsentChoice", "KEY_PREVIOUS_ENABLED", "StackTelemetryTest", "DebugIntegrationMode.firebase(context)",
@@ -154,6 +155,9 @@ def audit(root, merged_release_manifest=None):
     forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")
     checks.append(("no guest or offline authentication bypass", not any(token in auth_screen + auth_controller for token in forbidden)))
     checks.append(("direct login form with explicit account creation", "sf_login_email" not in auth_screen and "sf_login_register" not in auth_screen and "sf_login_reset" not in auth_screen and "mutableStateOf(if (startInRegistration) EmailMode.REGISTER else EmailMode.LOGIN)" in auth_screen))
+    checks.append(("one account privacy entry and no destructive logout shortcut",
+                   activity.count("PrivacyCenterButton(") == 1 and
+                   "AccountDeletionDialog(" not in activity and "sf_logout_delete" not in auth_screen))
     if merged_release_manifest:
         checks += manifest_checks(ET.parse(merged_release_manifest).getroot(), merged=True)
     return checks

@@ -177,6 +177,16 @@ class ComplianceAuditTest(unittest.TestCase):
         self.write(path, " ".join(TOKEN_CHECKS["stackfactory/auth/StackAuthScreen.kt"]) + " sf_login_register")
         self.assertFalse(dict(audit(self.root))["direct login form with explicit account creation"])
 
+    def test_duplicate_deletion_entries_detected(self):
+        activity = (self.root / MAIN_ACTIVITY_PATH).read_text()
+        self.write(MAIN_ACTIVITY_PATH, activity + "\nPrivacyCenterButton()")
+        self.assertFalse(dict(audit(self.root))["one account privacy entry and no destructive logout shortcut"])
+
+    def test_deletion_shortcut_on_logout_detected(self):
+        path = "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthScreen.kt"
+        self.write(path, " ".join(TOKEN_CHECKS["stackfactory/auth/StackAuthScreen.kt"]) + " sf_logout_delete")
+        self.assertFalse(dict(audit(self.root))["one account privacy entry and no destructive logout shortcut"])
+
     def test_hidden_email_form_detected(self):
         path = "app/src/main/java/com/diegoluan/stackfactory/auth/StackAuthScreen.kt"
         self.write(path, " ".join(TOKEN_CHECKS["stackfactory/auth/StackAuthScreen.kt"]) + " sf_login_email")

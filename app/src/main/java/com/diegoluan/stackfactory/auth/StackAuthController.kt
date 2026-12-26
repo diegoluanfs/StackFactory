@@ -284,15 +284,16 @@ class StackAuthController(private val activity: ComponentActivity) {
 
     fun resetPassword(email: String) {
         val service = beginEmailOperation(AuthOperation.RESET) ?: return
-        if (!validEmail(email)) return showError("Informe um e-mail válido.")
+        if (!validEmail(email)) return reportLocalFailure(AuthOperation.RESET, "ERROR_INVALID_EMAIL", "Informe um e-mail válido.")
         busy = true
+        Log.i("StackAuth", "auth_request_started operation=RESET")
         try {
-            service.sendPasswordResetEmail(email.trim()).addOnCompleteListener { task ->
+            StackAuthSession.requestPasswordReset(service, email).addOnCompleteListener { task ->
                 if (closed) return@addOnCompleteListener
                 busy = false
                 if (task.isSuccessful || failureCode(task.exception) == "ERROR_USER_NOT_FOUND") {
                     Log.i("StackAuth", "auth_request_accepted operation=RESET")
-                    notice = "Se houver uma conta elegível para este e-mail, você receberá as instruções. Confira também a caixa de spam."
+                    notice = "Solicitação recebida. Se houver uma conta elegível para este e-mail, você receberá um link para definir uma nova senha. Confira a caixa de entrada e o spam. Se utiliza Google, volte ao login e escolha Continuar com Google."
                 } else {
                     reportAuthFailure(AuthOperation.RESET, task.exception)
                 }
@@ -370,4 +371,10 @@ internal object StackAuthSession {
     }
     fun enterExisting(auth: FirebaseAuth, credential: AuthCredential) = auth.signInWithCredential(credential)
     fun logout(auth: FirebaseAuth) = auth.signOut()
+
+    /** Use the Firebase-managed action link; no custom redirect or session change. */
+    fun requestPasswordReset(auth: FirebaseAuth, email: String): com.google.android.gms.tasks.Task<Void> {
+        auth.setLanguageCode("pt-BR")
+        return auth.sendPasswordResetEmail(email.trim())
+    }
 }

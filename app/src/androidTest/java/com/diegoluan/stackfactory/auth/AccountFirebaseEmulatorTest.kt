@@ -18,6 +18,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 
@@ -130,6 +132,39 @@ class AccountFirebaseEmulatorTest {
         }
         assertNull(auth.currentUser)
         assertEquals(uid, wait(auth.signInWithEmailAndPassword(email, password)).user?.uid)
+    }
+
+    @Test fun passwordResetChangesPasswordAndPreservesUid() = isolated { auth ->
+        val email = "sf-${UUID.randomUUID()}@example.invalid"
+        val oldPassword = "synthetic-old-123!"
+        val newPassword = "synthetic-new-456!"
+        val uid = requireNotNull(wait(StackAuthSession.registerEmail(auth, email, oldPassword)).user).uid
+        auth.signOut()
+        wait(StackAuthSession.requestPasswordReset(auth, " $email "))
+        assertNull(auth.currentUser)
+        // Demo-only emulator endpoint: never retrieves or prints live reset links.
+        val connection = URL("http://127.0.0.1:19099/emulator/v1/projects/demo-stackfactory-account/oobCodes")
+            .openConnection() as HttpURLConnection
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 5_000
+        val codes = try {
+            assertEquals(200, connection.responseCode)
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONArray("oobCodes")
+        } finally { connection.disconnect() }
+        val resetCodes = (0 until codes.length()).map { codes.getJSONObject(it) }
+            .filter { it.optString("email") == email && it.optString("requestType") == "PASSWORD_RESET" }
+        assertEquals("Expected one reset action for the synthetic user", 1, resetCodes.size)
+        val code = resetCodes.single().getString("oobCode")
+        assertEquals(email, wait(auth.verifyPasswordResetCode(code)))
+        wait(auth.confirmPasswordReset(code, newPassword))
+        try {
+            wait(auth.signInWithEmailAndPassword(email, oldPassword))
+            fail("Previous password must not authenticate")
+        } catch (failure: ExecutionException) {
+            assertTrue(failure.cause is com.google.firebase.auth.FirebaseAuthException)
+        }
+        assertNull(auth.currentUser)
+        assertEquals(uid, wait(auth.signInWithEmailAndPassword(email, newPassword)).user?.uid)
     }
 
 }

@@ -101,7 +101,6 @@ import com.diegoluan.stackfactory.lumis.LumisRepository
 import com.diegoluan.stackfactory.lumis.LumisSnapshot
 import com.diegoluan.stackfactory.lumis.LumisWalletCard
 import com.diegoluan.stackfactory.telemetry.StackTelemetry
-import com.diegoluan.stackfactory.account.AccountDeletionDialog
 import com.diegoluan.stackfactory.account.PrivacyCenterButton
 import com.diegoluan.stackfactory.auth.StackAuthController
 import com.diegoluan.stackfactory.auth.StackAuthGate
@@ -881,7 +880,6 @@ fun StartScreen(
     var statsInfoOpen by remember { mutableStateOf(false) }
     var referralOpen by remember(referralAllowed) { mutableStateOf(false) }
     var signOutConfirmOpen by remember { mutableStateOf(false) }
-    var deleteAccountDialogOpen by remember { mutableStateOf(false) }
     val accountMenuWidth = (with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }.coerceAtLeast(1) - 32).coerceIn(220, 320).dp
     BackHandler(enabled = accountMenuOpen) {
         if (statsInfoOpen) statsInfoOpen = false else accountMenuOpen = false
@@ -1016,7 +1014,6 @@ fun StartScreen(
                         "com.diegoluan.stackfactory.integration.PurchaseLabActivity"))
                 }) { Text("Laboratório de compras (sem dinheiro)") }
             }
-            PrivacyCenterButton()
             if (onReviewAge != null) {
                 TextButton(onClick = onReviewAge) { Text("Informação de idade", color = Color(0xFFB7EDFF)) }
             }
@@ -1126,10 +1123,6 @@ fun StartScreen(
                                 prominent = true
                             )
                         }
-                        ProfileMenuAction("Excluir conta e dados", onClick = {
-                            accountMenuOpen = false
-                            deleteAccountDialogOpen = true
-                        })
                         ProfileMenuAction("Sair da conta", onClick = {
                             accountMenuOpen = false
                             signOutConfirmOpen = true
@@ -1140,7 +1133,7 @@ fun StartScreen(
                             onConnectAccount()
                         }, prominent = true)
                     }
-                    PrivacyCenterButton()
+                    PrivacyCenterButton(accountUid = referralUid?.takeUnless { guestAccount })
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier.fillMaxWidth().height(1.dp)
@@ -1243,17 +1236,10 @@ fun StartScreen(
             com.diegoluan.stackfactory.auth.AccountSignOutDialog(
                 guest = guestAccount,
                 onConfirm = { signOutConfirmOpen = false; onAccountSignOut() },
-                onDismiss = { signOutConfirmOpen = false },
-                onDelete = { signOutConfirmOpen = false; deleteAccountDialogOpen = true }
+                onDismiss = { signOutConfirmOpen = false }
             )
         }
 
-        if (deleteAccountDialogOpen && referralUid != null) {
-            AccountDeletionDialog(
-                uid = referralUid,
-                onDismiss = { deleteAccountDialogOpen = false }
-            )
-        }
         if (referralOpen && referralAllowed && referralUid != null) {
             com.diegoluan.stackfactory.referral.ReferralDialog(
                 uid = referralUid,

@@ -42,7 +42,7 @@ def config():
 
 AUTH_METHODS = ('googleRegistrationLoginLogoutAndDistinctAccount', 'collisionDoesNotReplaceGuestUntilExplicitDecision', 'visitorLinkKeepsUidAndReloginRestoresIt')
 
-RELEASE_AUTH_METHODS = AUTH_METHODS + ('registeredEmailCanReloginAndGuestCannotPlay', 'duplicateEmailDoesNotReplaceExistingAccount')
+RELEASE_AUTH_METHODS = AUTH_METHODS + ('registeredEmailCanReloginAndGuestCannotPlay', 'duplicateEmailDoesNotReplaceExistingAccount', 'passwordResetChangesPasswordAndPreservesUid')
 
 CHILD_TEMPLATE = r'''import os, subprocess, sys
 from pathlib import Path

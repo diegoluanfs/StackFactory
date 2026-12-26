@@ -165,7 +165,7 @@ class AccountUiTest {
         mount { StackLoginContent(false, null, false) }
         node("sf_privacy_center").performScrollTo().performClick()
         node("sf_privacy_policy").assertIsDisplayed()
-        node("sf_privacy_delete_web").assertIsDisplayed()
+        node("sf_privacy_delete_web").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun statisticsChoiceAlwaysExplicit() {
@@ -183,20 +183,42 @@ class AccountUiTest {
         compose.runOnIdle { assertEquals(listOf(false, true), actions) }
     }
 
-    @Test fun logoutCancelAndConfirmAreDifferentFromDeletion() {
+    @Test fun logoutHasNoDeletionAction() {
         val open = mutableStateOf(true)
         val actions = mutableListOf<String>()
         mount { if (open.value) AccountSignOutDialog(true,
-            { actions.add("logout"); open.value = false }, { actions.add("cancel"); open.value = false },
-            { actions.add("delete"); open.value = false }) }
+            { actions.add("logout"); open.value = false }, { actions.add("cancel"); open.value = false }) }
+        node("sf_logout_delete").assertDoesNotExist()
+        compose.onNodeWithText("Excluir conta", substring = true).assertDoesNotExist()
         node("sf_logout_cancel").performClick()
         compose.runOnIdle { assertEquals(listOf("cancel"), actions); open.value = true }
         node("sf_logout_confirm").performClick()
         compose.runOnIdle { assertEquals(listOf("cancel", "logout"), actions) }
         node("sf_logout_confirm").assertDoesNotExist()
-        compose.runOnIdle { open.value = true }
-        node("sf_logout_delete").performClick()
-        compose.runOnIdle { assertEquals(listOf("cancel", "logout", "delete"), actions) }
-        node("sf_logout_delete").assertDoesNotExist()
+    }
+
+    @Test fun recoveryFeedbackAndRetryWithoutPassword() {
+        val busy = mutableStateOf(false)
+        val notice = mutableStateOf<String?>(null)
+        val error = mutableStateOf<String?>(null)
+        val requests = mutableListOf<String>()
+        mount { StackLoginContent(busy.value, error.value, false, notice = notice.value,
+            onReset = { requests.add(it); busy.value = true },
+            onClearFeedback = { notice.value = null; error.value = null }) }
+        node("sf_email_reset").performScrollTo().performClick()
+        node("sf_email_input").performScrollTo().performTextInput("test@example.invalid")
+        node("sf_email_submit").performScrollTo().performClick()
+        node("sf_email_submit").assertIsNotEnabled()
+        compose.runOnIdle { busy.value = false; error.value = "Sem conexão" }
+        node("sf_login_error").performScrollTo().assertTextContains("Sem conexão")
+        node("sf_email_submit").performScrollTo().performClick()
+        compose.runOnIdle { busy.value = false; error.value = null; notice.value = "Solicitação recebida." }
+        node("sf_login_notice").performScrollTo().assertIsDisplayed()
+        node("sf_email_input").performScrollTo().assertTextContains("test@example.invalid")
+        node("sf_password_input").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf("test@example.invalid", "test@example.invalid"), requests) }
+        node("sf_email_switch_login").performScrollTo().performClick()
+        node("sf_login_notice").assertDoesNotExist()
+        node("sf_password_input").assertExists()
     }
 }

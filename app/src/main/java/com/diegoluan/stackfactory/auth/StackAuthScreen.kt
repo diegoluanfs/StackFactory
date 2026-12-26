@@ -242,7 +242,7 @@ internal fun StackLoginContent(
                     } else if (mode == EmailMode.REGISTER) {
                         Text("Use um e-mail válido e uma senha segura.", color = muted, fontSize = 13.sp)
                     } else if (mode == EmailMode.RESET) {
-                        Text("Informe o e-mail para receber as instruções.", color = muted, fontSize = 13.sp)
+                        Text("Informe o e-mail usado no cadastro. Se você entrou com Google, use o botão de acesso com Google na tela de login.", color = muted, fontSize = 13.sp)
                     }
                     val colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -250,7 +250,7 @@ internal fun StackLoginContent(
                         focusedLabelColor = cyan, unfocusedLabelColor = muted,
                         disabledTextColor = muted, disabledLabelColor = muted
                     )
-                    OutlinedTextField(value = email, onValueChange = { email = it },
+                    OutlinedTextField(value = email, onValueChange = { email = it; onClearFeedback() },
                         modifier = Modifier.fillMaxWidth().testTag("sf_email_input"),
                         enabled = available, label = { Text("E-mail") }, singleLine = true, colors = colors,
                         shape = RoundedCornerShape(12.dp),
@@ -314,7 +314,7 @@ internal fun StackLoginContent(
                         Text(when (mode) {
                             EmailMode.LOGIN -> if (busy) "Entrando..." else "Entrar"
                             EmailMode.REGISTER -> if (busy) "Criando conta..." else "Criar conta"
-                            EmailMode.RESET -> if (busy) "Enviando..." else "Enviar instruções"
+                            EmailMode.RESET -> if (busy) "Enviando..." else if (notice != null) "Reenviar instruções" else "Enviar instruções"
                         }, fontWeight = FontWeight.Bold)
                     }
 
@@ -385,14 +385,13 @@ private fun RegisterPreview() {
 
 /** Confirmation reused by the actual menu and the isolated UI regression. */
 @Composable
-internal fun AccountSignOutDialog(guest: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit, onDelete: () -> Unit) {
+internal fun AccountSignOutDialog(guest: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("Sair da conta?") },
         text = { Text(if (guest) "Sem vínculo com Google, talvez não seja possível recuperar o perfil visitante. O progresso local permanece no aparelho."
             else "Você poderá entrar novamente com seu método de login. O progresso local permanece no aparelho.") },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.testTag("sf_logout_confirm")) { Text("Sair", color = Color(0xFFFFC48D)) } },
-        dismissButton = { Column(horizontalAlignment = Alignment.End) {
+        dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("sf_logout_cancel")) { Text("Cancelar", color = Color(0xFF75E9FF)) }
-            TextButton(onClick = onDelete, modifier = Modifier.testTag("sf_logout_delete")) { Text("Excluir conta", color = Color(0xFFFFBDBD)) }
-        } }, containerColor = Color(0xFF132139), titleContentColor = Color.White, textContentColor = Color(0xFFDAE4F2))
+        }, containerColor = Color(0xFF132139), titleContentColor = Color.White, textContentColor = Color(0xFFDAE4F2))
 }

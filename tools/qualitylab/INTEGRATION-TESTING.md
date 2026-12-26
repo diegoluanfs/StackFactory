@@ -93,7 +93,7 @@ Etapas:
   reinstalação explícita dos APKs de debug e instrumentação após a limpeza
   do Gradle, conferência do pacote, versão, variante, runner e SHA-256 de ambos.
   Não há desinstalação, limpeza de dados ou downgrade nesta reinstalação.
-- Laboratório Firebase Auth isolado `demo-stackfactory-account`, cinco cenários
+- Laboratório Firebase Auth isolado `demo-stackfactory-account`, seis cenários
   incluindo cadastro e retorno por e-mail, duplicidade, OAuth *simulado*,
   conversão e colisão. Nenhuma conta cloud criada por esta etapa.
 - Pausa/retomada por gesto e por semântica, regressão automatizada por 120s;
@@ -320,3 +320,8 @@ determinístico da política, com quatro interrupções separadas aceitas, quatr
 consecutivas rejeitadas e cobertura longa insuficiente rejeitada.
 A automação também imprime checkpoints persistentes (a cada minuto de
 jogabilidade observada) e os resultados de pausa no console.
+
+### Recuperação de senha e exclusão protegida
+- O Auth Lab da release inclui `passwordResetChangesPasswordAndPreservesUid`: cria conta sintética em projeto demo, solicita redefinição, valida o código local, altera a senha, comprova rejeição da anterior e autenticação da nova no mesmo UID. Não envia e-mails reais.
+- No dispositivo online, confirme o envio para um endereço de teste e a entrega efetiva (inclusive spam), abra o link gerenciado pelo Firebase e entre com a nova senha. O aceite do SDK não comprova entrega do e-mail. Confira Authentication > Templates > Password reset e os provedores habilitados se a entrega falhar.
+- A exclusão autenticada fica somente em Minha conta > Privacidade e dados. Digitar EXCLUIR habilita o envio; Cancelar e logout não enviam solicitação. Antes do login o formulário público continua acessível. Testes UI usam callbacks simulados e nunca enviam pedidos reais.

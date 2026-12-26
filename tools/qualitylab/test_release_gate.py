@@ -85,12 +85,13 @@ class ReleaseGateTests(unittest.TestCase):
 
     def test_existing_auth_scenarios_kept_and_email_added(self):
         self.assertEqual(len(a.AUTH_METHODS),3)
-        self.assertEqual(len(a.RELEASE_AUTH_METHODS),5)
+        self.assertEqual(len(a.RELEASE_AUTH_METHODS),6)
         self.assertIn('registeredEmailCanReloginAndGuestCannotPlay',a.RELEASE_AUTH_METHODS)
         self.assertIn('duplicateEmailDoesNotReplaceExistingAccount',a.RELEASE_AUTH_METHODS)
+        self.assertIn('passwordResetChangesPasswordAndPreservesUid',a.RELEASE_AUTH_METHODS)
         with self.assertRaises(ValueError):a.run_auth_lab(None,None,None,None,None,methods=('arbitrary',))
 
-    def test_release_auth_evidence_requires_both_email_scenarios(self):
+    def test_release_auth_evidence_requires_all_email_scenarios(self):
         from test_account_lab import write_evidence
         with tempfile.TemporaryDirectory() as d:
             log=Path(d)/'auth_instrument.txt'
