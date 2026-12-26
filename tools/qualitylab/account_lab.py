@@ -1,6 +1,6 @@
 """Isolated Firebase Auth emulator runner. No credentials, live Firebase project or billing."""
 from __future__ import annotations
-import json, os, re, shutil, socket, subprocess, tempfile
+import json, os, re, shutil, socket, subprocess, tempfile, time
 from pathlib import Path
 import validate as v
 from workspace import location
@@ -92,7 +92,7 @@ def verify_auth_runs(log, methods=AUTH_METHODS):
         if classes != [AUTH_TEST, AUTH_TEST] or methods != [method, method]:
             raise RuntimeError('Wrong auth scenario evidence: ' + method)
 
-def run_auth_lab(root,folder,adb,serial,dev,methods=AUTH_METHODS):
+def run_auth_lab(root,folder,adb,serial,dev,methods=AUTH_METHODS,progress=None):
     if tuple(methods) not in (AUTH_METHODS, RELEASE_AUTH_METHODS):
         raise ValueError('Unsupported Auth test scenario set')
     methods = tuple(methods)
@@ -127,15 +127,23 @@ def run_auth_lab(root,folder,adb,serial,dev,methods=AUTH_METHODS):
                 env.pop(name,None)
             env['CI']='true'
             args=[*cli,'emulators:exec','--only','auth','--project',PROJECT,'--config','firebase.json','py -3.12 auth_child.py']
-            print('RUN: isolated Firebase Auth Emulator + Android SDK tests',flush=True)
+            if progress is None: print('RUN: isolated Firebase Auth Emulator + Android SDK tests',flush=True)
             with (folder/'auth_emulator.txt').open('wb') as out:
                 proc=subprocess.Popen(args,cwd=work,env=env,stdout=out,stderr=subprocess.STDOUT)
                 try:
-                    elapsed=0
+                    started=time.monotonic()
+                    if progress is not None: progress(0,len(methods))
                     while True:
-                        try: code=proc.wait(timeout=15); break
+                        try: code=proc.wait(timeout=1 if progress is not None else 15); break
                         except subprocess.TimeoutExpired:
-                            elapsed+=15; print(f'ACTIVE Auth lab: {elapsed}s',flush=True)
+                            elapsed=int(time.monotonic()-started)
+                            if progress is not None:
+                                # Counting completed invocations is presentation only;
+                                # verify_auth_runs still requires each real JUnit result.
+                                combined=log.read_text(encoding='utf-8',errors='replace') if log.exists() else ''
+                                executed=sum(f'=== {method} ===' in combined for method in methods)
+                                progress(executed,len(methods))
+                            else: print(f'ACTIVE Auth lab: {elapsed}s',flush=True)
                             if elapsed>=180 * len(methods) + 180: raise RuntimeError('Auth lab timeout')
                 except BaseException:
                     # Only terminate the process tree started for this private demo run.
@@ -147,6 +155,7 @@ def run_auth_lab(root,folder,adb,serial,dev,methods=AUTH_METHODS):
             if code!=0: raise RuntimeError(f'Auth emulator/test exit {code}; see auth_emulator.txt and auth_instrument.txt')
             if not log.is_file(): raise RuntimeError('Auth test log missing')
             verify_auth_runs(log, methods)
+            if progress is not None: progress(len(methods),len(methods))
         return {'status':'PASSED','count':len(methods),'project':PROJECT,'realGoogleOAuth':'NOT_RUN'}
     finally:
         if owned:

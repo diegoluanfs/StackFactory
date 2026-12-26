@@ -17,5 +17,8 @@
         <activity android:name="com.diegoluan.stackfactory.GameplayLabActivity"
             android:exported="false" android:excludeFromRecents="true"
             android:label="StackFactory — laboratório (Debug)" />
+        <activity android:name="com.diegoluan.stackfactory.MilestoneLabActivity"
+            android:exported="false" android:excludeFromRecents="true"
+            android:label="StackFactory — premiações (Debug)" />
     </application>
 </manifest>

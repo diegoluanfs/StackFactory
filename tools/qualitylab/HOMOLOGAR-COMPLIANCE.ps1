@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$DeviceTests,
+    [switch]$SelectedDeviceTestsOnly,
     [int]$HighestUsedVersionCode = -1,
     [switch]$DedicatedOfflineEmulator,
     [ValidatePattern('^emulator-[0-9]+$')][string]$Serial = 'emulator-5554'
@@ -14,6 +15,8 @@ $exitCode = 1
 $head = ''
 $branch = ''
 $failure = $null
+$buildHashesHash = $null
+$firebaseConfigHash = $null
 
 function Run-Step {
     param([string]$Name, [string]$Executable, [string[]]$Arguments)
@@ -48,11 +51,12 @@ function Assert-OfflineEmulator {
     if (-not $DedicatedOfflineEmulator) { throw 'Use a disposable emulator without personal accounts. Explicit -DedicatedOfflineEmulator is required.' }
     $devices = @(& adb devices)
     if ($LASTEXITCODE -ne 0) { throw 'adb devices failed.' }
-    $connected = @($devices | Where-Object { $_ -match '^\S+\s+device\s*$' })
-    if ($connected.Count -ne 1 -or $connected[0] -notmatch ('^' + [regex]::Escape($Serial) + '\s+device\s*$')) {
-        throw "Connect ONLY the dedicated $Serial. No other device may be online."
+    $listed = @($devices | Where-Object { $_.Trim() -and $_.Trim() -ne 'List of devices attached' })
+    if ($listed.Count -ne 1 -or $listed[0] -notmatch ('^' + [regex]::Escape($Serial) + '\s+device\s*$')) {
+        throw "ADB: $Serial is not the only ready device. Check adb devices -l; reconnect only the disposable emulator."
     }
     if ((Get-AdbValue @('-s',$Serial,'shell','getprop','ro.kernel.qemu')) -ne '1') { throw 'Physical devices are not allowed for this runner.' }
+    if ((Get-AdbValue @('-s',$Serial,'shell','getprop','sys.boot_completed')) -ne '1') { throw 'Wait for emulator boot and unlock.' }
     if ((Get-AdbValue @('-s',$Serial,'shell','settings','get','global','airplane_mode_on')) -ne '1') {
         throw 'Enable airplane mode manually in the dedicated emulator.'
     }
@@ -63,12 +67,14 @@ function Assert-OfflineEmulator {
 
 Push-Location $root
 try {
+    if ($SelectedDeviceTestsOnly -and -not $DeviceTests) { throw '-SelectedDeviceTestsOnly requires -DeviceTests.' }
     if (-not (Test-Path '.\gradlew.bat')) { throw 'StackFactory Gradle wrapper not found.' }
     if ($HighestUsedVersionCode -ge 15) { throw 'Play Console already used code 15 or higher. Increment versionCode before generating the AAB.' }
     if ($HighestUsedVersionCode -lt 0) { Write-Warning 'Confirm highest used Play versionCode is below 15 before upload.' }
     if (-not (Test-Path '.\app\google-services.json')) {
         throw 'app/google-services.json is required locally to validate Analytics. Do not commit credentials/configuration.'
     }
+    $firebaseConfigHash = (Get-FileHash '.\app\google-services.json' -Algorithm SHA256).Hash
     $firebase = Get-Content '.\app\google-services.json' -Raw | ConvertFrom-Json
     $firebaseClient = @($firebase.client | Where-Object {
         $_.client_info.android_client_info.package_name -eq 'com.diegoluan.stackfactory' -and
@@ -94,57 +100,63 @@ try {
         Assert-OfflineEmulator
         $env:ANDROID_SERIAL = $Serial
     }
-    Run-Step '01-source-diff' 'git' @('diff','--check','68c91e5...HEAD')
-    Run-Step '02-static-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root)
-    Run-Step '03-policy-audit-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_compliance_audit.py','-v')
-    Run-Step '03b-signed-artifact-validator-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_verify_release_aab.py','-v')
     $wrapper = Join-Path $root 'gradlew.bat'
-    Run-Step '04-debug-unit' $wrapper @(':app:testDebugUnitTest','--rerun-tasks','--console=plain')
-    Run-Step '05-release-unit' $wrapper @(':app:testReleaseUnitTest','--rerun-tasks','--console=plain')
-    Run-Step '06-lint' $wrapper @(':app:lintDebug',':app:lintRelease','--console=plain')
-    Run-Step '07-build' $wrapper @(':app:assembleRelease',':app:assembleDebugAndroidTest','--console=plain')
-    $manifestPaths = @(
-        'app\build\intermediates\packaged_manifests\release',
-        'app\build\intermediates\merged_manifests\release',
-        'app\build\intermediates\merged_manifest\release'
-    )
-    $merged = $null
-    foreach ($path in $manifestPaths) {
-        if (Test-Path $path) {
-            $merged = Get-ChildItem $path -Filter AndroidManifest.xml -File -Recurse |
-                Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
-            if ($merged) { break }
+    if (-not $SelectedDeviceTestsOnly) {
+        Run-Step '01-source-diff' 'git' @('diff','--check','68c91e5...HEAD')
+        Run-Step '02-static-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root)
+        Run-Step '03-policy-audit-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_compliance_audit.py','-v')
+        Run-Step '03b-signed-artifact-validator-tests' 'py' @('-3.12','-m','unittest','discover','-s',$PSScriptRoot,'-p','test_verify_release_aab.py','-v')
+        Run-Step '04-debug-unit' $wrapper @(':app:testDebugUnitTest','--rerun-tasks','--console=plain')
+        Run-Step '05-release-unit' $wrapper @(':app:testReleaseUnitTest','--rerun-tasks','--console=plain')
+        Run-Step '06-lint' $wrapper @(':app:lintDebug',':app:lintRelease','--console=plain')
+        Run-Step '07-build' $wrapper @(':app:assembleRelease',':app:assembleDebugAndroidTest','--console=plain')
+        $manifestPaths = @(
+            'app\build\intermediates\packaged_manifests\release',
+            'app\build\intermediates\merged_manifests\release',
+            'app\build\intermediates\merged_manifest\release'
+        )
+        $merged = $null
+        foreach ($path in $manifestPaths) {
+            if (Test-Path $path) {
+                $merged = Get-ChildItem $path -Filter AndroidManifest.xml -File -Recurse |
+                    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+                if ($merged) { break }
+            }
         }
-    }
-    if (-not $merged) { throw 'Merged release manifest not found after assembleRelease.' }
-    Run-Step '07b-merged-release-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root,'--merged-release-manifest',$merged.FullName)
-    Run-Step '08-dependencies' $wrapper @(':app:dependencies','--configuration','releaseRuntimeClasspath','--console=plain')
+        if (-not $merged) { throw 'Merged release manifest not found after assembleRelease.' }
+        Run-Step '07b-merged-release-policy' 'py' @('-3.12',(Join-Path $PSScriptRoot 'compliance_audit.py'),'--root',$root,'--merged-release-manifest',$merged.FullName)
+        Run-Step '08-dependencies' $wrapper @(':app:dependencies','--configuration','releaseRuntimeClasspath','--console=plain')
 
-    # Store only hashes of local build reports, not signing materials or credentials.
-    $artifacts = @()
-    foreach ($dir in @('app\build\outputs\apk','app\build\outputs\mapping\release','app\build\test-results','app\build\reports\lint-results-release.xml')) {
-        if (Test-Path $dir) {
-            $artifacts += @(Get-ChildItem $dir -File -Recurse | Where-Object {
-                $_.Extension -in @('.apk','.xml') -or $_.Name -eq 'mapping.txt'
-            } | ForEach-Object {
-                [ordered]@{ path = $_.FullName.Substring($root.Length+1); sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
-            })
+        # Store only hashes of local build reports, not signing materials or credentials.
+        $artifacts = @()
+        foreach ($dir in @('app\build\outputs\apk','app\build\outputs\mapping\release','app\build\test-results','app\build\reports\lint-results-release.xml')) {
+            if (Test-Path $dir) {
+                $artifacts += @(Get-ChildItem $dir -File -Recurse | Where-Object {
+                    $_.Extension -in @('.apk','.xml') -or $_.Name -eq 'mapping.txt'
+                } | ForEach-Object {
+                    [ordered]@{ path = $_.FullName.Substring($root.Length+1); sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+                })
+            }
         }
+        $artifacts | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $reportDir 'build-hashes.json') -Encoding UTF8
+        $buildHashesHash = (Get-FileHash (Join-Path $reportDir 'build-hashes.json') -Algorithm SHA256).Hash
     }
-    $artifacts | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $reportDir 'build-hashes.json') -Encoding UTF8
 
     if ($DeviceTests) {
         Assert-OfflineEmulator
         $prefix = 'com.diegoluan.stackfactory.'
         Run-Step '09-device-preflight' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + $prefix + 'ComplianceDevicePreflightTest'))
         Assert-OfflineEmulator
-        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.GameTechniqueUiTest','game.GameExitUiTest','AppVersionUiTest') | ForEach-Object { $prefix + $_ }
+        $classes = @('auth.AccountUiTest','account.PrivacyCenterTest','lumis.CoreResilienceAndroidTest','lumis.WalletUiTest','StabilityLaunchTest','avatar.AvatarCollectionsEconomyTest','avatar.AvatarEconomyTest','avatar.AvatarStudioUiTest','game.DedicatedSurfaceTest','game.DedicatedRasterTest','game.GameTechniqueUiTest','game.GameExitUiTest','AppVersionUiTest') | ForEach-Object { $prefix + $_ }
         Run-Step '10-device-regression' $wrapper @(':app:connectedDebugAndroidTest','--rerun-tasks','--console=plain',('-Pandroid.testInstrumentationRunnerArguments.class=' + ($classes -join ',')))
     }
     $finalHead = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $finalHead -ne $head) { throw 'Git HEAD changed during validation.' }
     $dirty = @(& git status --porcelain)
     if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) { throw 'Working tree changed during validation.' }
+    if ((Get-FileHash '.\app\google-services.json' -Algorithm SHA256).Hash -ne $firebaseConfigHash) {
+        throw 'Firebase configuration changed during validation.'
+    }
     $exitCode = 0
 } catch {
     $failure = $_.Exception.Message
@@ -156,9 +168,12 @@ try {
             commit = $head
             branch = $branch
             completed_utc = [DateTime]::UtcNow.ToString('o')
-            automated_checks = if ($exitCode -ne 0) { 'FAILED' } elseif ($DeviceTests) { 'LOCAL_AND_SELECTED_DEVICE_PASSED' } else { 'LOCAL_ONLY_PASSED' }
+            automated_checks = if ($exitCode -ne 0) { 'FAILED' } elseif ($SelectedDeviceTestsOnly) { 'SELECTED_DEVICE_PASSED' } elseif ($DeviceTests) { 'LOCAL_AND_SELECTED_DEVICE_PASSED' } else { 'LOCAL_ONLY_PASSED' }
             device_tests_requested = [bool]$DeviceTests
-            release_status = if ($exitCode -ne 0) { 'LOCAL_VALIDATION_FAILED' } else { 'CANDIDATE_REQUIRES_LIVE_AUTH_ADMOB_ANALYTICS_AND_PLAY_VERIFICATION' }
+            selected_device_only = [bool]$SelectedDeviceTestsOnly
+            build_hashes_sha256 = $buildHashesHash
+            firebase_config_sha256 = $firebaseConfigHash
+            release_status = if ($exitCode -ne 0) { 'LOCAL_VALIDATION_FAILED' } elseif ($SelectedDeviceTestsOnly) { 'DEVICE_ONLY_NOT_RELEASE_VALIDATION' } else { 'CANDIDATE_REQUIRES_LIVE_AUTH_ADMOB_ANALYTICS_AND_PLAY_VERIFICATION' }
             failure = $failure
             steps = @($steps.ToArray())
         }

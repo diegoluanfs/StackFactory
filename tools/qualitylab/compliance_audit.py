@@ -11,6 +11,7 @@ ADS_APP = "ca-app-pub-9294489692358309~6827038818"
 DEMO_APP = "ca-app-pub-3940256099942544~3347511713"
 LAB = "com.diegoluan.stackfactory.integration.PurchaseLabActivity"
 GAMEPLAY_LAB = "com.diegoluan.stackfactory.GameplayLabActivity"
+MILESTONE_LAB = "com.diegoluan.stackfactory.MilestoneLabActivity"
 TRACKING_PERMISSIONS = (
     "com.google.android.gms.permission.AD_ID",
     "android.permission.ACCESS_ADSERVICES_AD_ID",
@@ -83,6 +84,9 @@ def manifest_checks(manifest, merged=False):
                    (".StackFactoryApplication", "com.diegoluan.stackfactory.StackFactoryApplication")))
     checks.append((prefix + "no purchase lab in release", not any(n.get(ANDROID + "name") == LAB for n in app.findall("activity"))))
     checks.append((prefix + "no gameplay lab in release", not any(n.get(ANDROID + "name") == GAMEPLAY_LAB for n in app.findall("activity"))))
+    milestone_names = {MILESTONE_LAB, ".MilestoneLabActivity", "MilestoneLabActivity"}
+    checks.append((prefix + "no milestone lab in release", not any(
+        n.get(ANDROID + "name") in milestone_names for n in app.findall("activity"))))
     permissions = manifest.findall("uses-permission")
     names = {n.get(ANDROID + "name") for n in permissions}
     for key in TRACKING_PERMISSIONS:
@@ -114,6 +118,10 @@ def audit(root, merged_release_manifest=None):
                    demo_id[0].get(ANDROID + "value") == DEMO_APP and demo_id[0].get(TOOLS + "replace") == "android:value"))
     checks.append(("purchase simulation activity debug only", any(n.get(ANDROID + "name") == LAB for n in debug_application.findall("activity"))))
     checks.append(("gameplay lab debug only and non-exported", any(n.get(ANDROID + "name") == GAMEPLAY_LAB and n.get(ANDROID + "exported") == "false" for n in debug_application.findall("activity"))))
+    milestone_lab = [n for n in debug_application.findall("activity")
+                     if n.get(ANDROID + "name") == MILESTONE_LAB]
+    checks.append(("milestone lab debug only and non-exported", len(milestone_lab) == 1 and
+                   milestone_lab[0].get(ANDROID + "exported") == "false"))
     gradle = (root / "app/build.gradle.kts").read_text(encoding="utf-8")
     checks.append(("version 1.9.5 code 15", re.findall(r"(?m)^\s*versionCode\s*=\s*(\d+)\s*$", gradle) == ["15"] and
                    re.findall(r'(?m)^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle) == ["1.9.5"]))
@@ -124,6 +132,23 @@ def audit(root, merged_release_manifest=None):
         path = base / relative
         content = path.read_text(encoding="utf-8") if path.is_file() else ""
         checks.append((relative, all(token in content for token in tokens)))
+    # Regression guard: Google requires SDK initialization before disabling the
+    # publisher first-party ID, and that choice must succeed before ad requests.
+    activity = (base / "stackfactory/MainActivity.kt").read_text(encoding="utf-8")
+    startup = activity.partition("private fun updateAdsAvailability()")[2]
+    startup = startup.partition("\n@Composable")[0]
+    ordered_tokens = (
+        "MobileAds.setRequestConfiguration(", "MobileAds.initialize(applicationContext)",
+        "adsInitialized = true", "if (!MobileAds.putPublisherFirstPartyIdEnabled(false))",
+        "publisherIdDisabled = true", "adManager.loadInterstitial()", "rewardedAdManager.load()",
+    )
+    positions = [startup.find(token) for token in ordered_tokens]
+    checks.append(("AdMob initializes SDK before publisher privacy and ad requests",
+                   activity.count("MobileAds.putPublisherFirstPartyIdEnabled(false)") == 1 and
+                   all(position >= 0 for position in positions) and
+                   all(left < right for left, right in zip(positions, positions[1:]))))
+    checks.append(("AdMob fails closed when publisher privacy cannot be persisted",
+                   bool(re.search(r'if \(!MobileAds\.putPublisherFirstPartyIdEnabled\(false\)\)\s*\{\s*failAdStartup\("publisher_privacy", "choice_not_persisted"\)\s*return\s*\}', startup))))
     auth_screen = (base / "stackfactory/auth/StackAuthScreen.kt").read_text(encoding="utf-8")
     auth_controller = (base / "stackfactory/auth/StackAuthController.kt").read_text(encoding="utf-8")
     forbidden = ("sf_login_offline", "sf_login_guest", "offlineEnabled", "signInAnonymously(", "continue_offline", "useOfflineMode")

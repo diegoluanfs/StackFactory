@@ -932,6 +932,26 @@ fun GameScreen(
             onSkillSelected(card.type.name)
         }
 
+        // Read-only observation for the opt-in instrumented lab. The release
+        // implementation is a compile-time-disabled stub; no game state is injected.
+        if (MilestoneLabObservation.enabled) {
+            MilestoneLabObservation.Observe {
+                val top = towerBlocks.last()
+                val active = GameInteractionPolicy.canPlay(gameOver, isPaused, pickingSkill, exitPending) &&
+                    (!sapeMode.productionGraphics || foreground)
+                val pose = if (dedicated) boardExchange.confirmedPosition(movementEpoch, true) else null
+                MilestoneFrame(
+                    score = score, epoch = movementEpoch, lives = lives, shield = shield,
+                    finished = gameOver, skill = pickingSkill, active = active && (!dedicated || pose != null),
+                    dedicated = dedicated,
+                    left = pose?.x ?: movingBlockX, width = movingBlockWidth,
+                    targetLeft = gameWidthPx / 2f + top.x - top.width / 2f,
+                    targetWidth = top.width, boardWidth = gameWidthPx,
+                    step = with(density) { movementSpeedDp.toPx() } * (if (slowBlocks > 0) 0.60f else 1f)
+                )
+            }
+        }
+
         /*
          * =====================================================
          * INTERFACE
@@ -984,6 +1004,7 @@ fun GameScreen(
                     Text(
                         text =
                             score.toString(),
+                        modifier = Modifier.testTag(GameUiTags.SCORE),
                         color = Color.White,
                         fontSize = 28.sp,
                         fontWeight =
@@ -1357,6 +1378,7 @@ fun GameScreen(
                             Text(
                                 text =
                                     "Fim de jogo",
+                                modifier = Modifier.testTag(GameUiTags.FINISHED_TITLE),
                                 color =
                                     textPrimary,
                                 fontSize = 26.sp,
@@ -1436,6 +1458,7 @@ fun GameScreen(
 
                             Button(
                                 enabled = !exitPending,
+                                modifier = Modifier.testTag(GameUiTags.FINISHED_RETRY),
                                 onClick = {
                                     leaveFinishedGame {
                                         restartGame(gameWidthPx)
@@ -1468,7 +1491,7 @@ fun GameScreen(
                             OutlinedButton(
                                 enabled = !exitPending,
                                 onClick = { leaveFinishedGame(onBackToMenu) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().testTag(GameUiTags.FINISHED_MENU),
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(
                                     width = 1.dp,
@@ -1559,19 +1582,23 @@ fun GameScreen(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun GameExitConfirmationDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Sair da partida?", modifier = Modifier.testTag(GameUiTags.EXIT_TITLE)) },
+        // AlertDialog lives in its own Compose window; the game root's
+        // testTagsAsResourceId semantics do not propagate into this dialog.
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+        title = { Text("Sair da partida?", modifier = Modifier.testTag(GameUiTags.EXIT_TITLE).semantics { testTagsAsResourceId = true }) },
         text = { Text("A partida atual será encerrada. Sua pontuação será registrada, mas não será possível retomar esta partida.") },
         dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag(GameUiTags.EXIT_CANCEL)) {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag(GameUiTags.EXIT_CANCEL).semantics { testTagsAsResourceId = true }) {
                 Text("Cancelar", color = Color(0xFFB7EDFF))
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GameUiTags.EXIT_CONFIRM)) {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GameUiTags.EXIT_CONFIRM).semantics { testTagsAsResourceId = true }) {
                 Text("Sair para o menu", color = Color(0xFFFFC48D))
             }
         },

@@ -1,16 +1,40 @@
 import tempfile
 import unittest
 from pathlib import Path
-from compliance_audit import audit, manifest_checks, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, GAMEPLAY_LAB, ANDROID
+from compliance_audit import audit, manifest_checks, DEFAULTS, TRACKING_PERMISSIONS, TOKEN_CHECKS, ADS_APP, DEMO_APP, LAB, GAMEPLAY_LAB, MILESTONE_LAB, ANDROID
 import xml.etree.ElementTree as ET
 
 NS = 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"'
 REMOVALS = ''.join(f'<uses-permission android:name="{key}" tools:node="remove"/>' for key in TRACKING_PERMISSIONS)
 META = ''.join(f'<meta-data android:name="{key}" android:value="false"/>' for key in DEFAULTS)
 MANIFEST = f'<manifest {NS}>{REMOVALS}<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/><application android:name=".StackFactoryApplication">{META}<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{ADS_APP}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application></manifest>'
-DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/></application></manifest>'
+DEBUG = f'<manifest {NS}><application><meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{DEMO_APP}" tools:replace="android:value"/><activity android:name="{LAB}"/><activity android:name="{GAMEPLAY_LAB}" android:exported="false"/><activity android:name="{MILESTONE_LAB}" android:exported="false"/></application></manifest>'
 VALUES = '<resources><bool name="sf_ads_compliance_approved">true</bool><bool name="sf_billing_compliance_approved">false</bool><bool name="sf_telemetry_compliance_approved">true</bool></resources>'
 GRADLE = 'versionCode = 15\nversionName = "1.9.5"\nisMinifyEnabled = true\nisShrinkResources = true\ncheck(file("google-services.json").isFile)\napply(plugin = "com.google.gms.google-services")\n'
+
+
+# Representative source fragment used to exercise the ordering audit, independent
+# of the current implementation. Never use this fixture as device-test evidence.
+ADS_STARTUP_FIXTURE = """
+private fun updateAdsAvailability() {
+    if (!adsInitialized) {
+        MobileAds.setRequestConfiguration(config)
+        MobileAds.initialize(applicationContext) {
+            adsInitialized = true
+            updateAdsAvailability()
+        }
+        return
+    }
+    if (!MobileAds.putPublisherFirstPartyIdEnabled(false)) {
+        failAdStartup("publisher_privacy", "choice_not_persisted")
+        return
+    }
+    publisherIdDisabled = true
+    adManager.loadInterstitial()
+    rewardedAdManager.load()
+}
+"""
+MAIN_ACTIVITY_PATH = "app/src/main/java/com/diegoluan/stackfactory/MainActivity.kt"
 
 
 class ComplianceAuditTest(unittest.TestCase):
@@ -23,7 +47,13 @@ class ComplianceAuditTest(unittest.TestCase):
         self.write("app/src/debug/AndroidManifest.xml", DEBUG)
         self.write("app/build.gradle.kts", GRADLE)
         for path, tokens in TOKEN_CHECKS.items():
-            self.write("app/src/main/java/com/diegoluan/" + path, " ".join(tokens))
+            content = " ".join(tokens)
+            if path == "stackfactory/MainActivity.kt":
+                # The token list includes the privacy API name for the legacy
+                # check; avoid duplicating it in the representative function.
+                content = content.replace("putPublisherFirstPartyIdEnabled(false)", "")
+                content += "\n" + ADS_STARTUP_FIXTURE
+            self.write("app/src/main/java/com/diegoluan/" + path, content)
 
     def write(self, path, content):
         p = self.root / path
@@ -32,6 +62,48 @@ class ComplianceAuditTest(unittest.TestCase):
 
     def test_candidate_checks(self):
         self.assertTrue(all(ok for _, ok in audit(self.root)))
+
+    def test_ad_sdk_privacy_call_before_initialization_rejected(self):
+        p = self.root / MAIN_ACTIVITY_PATH
+        source = p.read_text(encoding="utf-8")
+        self.write(MAIN_ACTIVITY_PATH, source.replace(
+            "MobileAds.initialize(applicationContext)",
+            "MobileAds.putPublisherFirstPartyIdEnabled(false)\n        MobileAds.initialize(applicationContext)"))
+        self.assertFalse(dict(audit(self.root))["AdMob initializes SDK before publisher privacy and ad requests"])
+
+    def test_ad_sdk_privacy_before_initialization_without_duplicate_rejected(self):
+        p = self.root / MAIN_ACTIVITY_PATH
+        source = p.read_text(encoding="utf-8")
+        guard = 'if (!MobileAds.putPublisherFirstPartyIdEnabled(false))'
+        self.write(MAIN_ACTIVITY_PATH, source.replace(guard, "if (false)").replace(
+            "MobileAds.initialize(applicationContext)", guard + " { return }\n        MobileAds.initialize(applicationContext)"))
+        self.assertFalse(dict(audit(self.root))["AdMob initializes SDK before publisher privacy and ad requests"])
+
+    def test_ad_sdk_failed_privacy_persistence_requires_return(self):
+        p = self.root / MAIN_ACTIVITY_PATH
+        source = p.read_text(encoding="utf-8")
+        self.write(MAIN_ACTIVITY_PATH, source.replace(
+            'failAdStartup("publisher_privacy", "choice_not_persisted")\n        return',
+            'failAdStartup("publisher_privacy", "choice_not_persisted")'))
+        self.assertFalse(dict(audit(self.root))["AdMob fails closed when publisher privacy cannot be persisted"])
+
+    def test_milestone_lab_export_rejected(self):
+        self.write("app/src/debug/AndroidManifest.xml", DEBUG.replace(
+            f'android:name="{MILESTONE_LAB}" android:exported="false"',
+            f'android:name="{MILESTONE_LAB}" android:exported="true"'))
+        self.assertFalse(dict(audit(self.root))["milestone lab debug only and non-exported"])
+
+    def test_milestone_lab_missing_rejected(self):
+        self.write("app/src/debug/AndroidManifest.xml", DEBUG.replace(
+            f'<activity android:name="{MILESTONE_LAB}" android:exported="false"/>', ''))
+        self.assertFalse(dict(audit(self.root))["milestone lab debug only and non-exported"])
+
+    def test_milestone_lab_in_release_rejected(self):
+        for name in (MILESTONE_LAB, ".MilestoneLabActivity", "MilestoneLabActivity"):
+            with self.subTest(name=name):
+                self.write("app/src/main/AndroidManifest.xml", MANIFEST.replace(
+                    "</application>", f'<activity android:name="{name}"/></application>'))
+                self.assertFalse(dict(audit(self.root))["no milestone lab in release"])
 
     def test_ads_inactive_detected(self):
         self.write("app/src/main/res/values/compliance.xml", VALUES.replace("true", "false", 1))

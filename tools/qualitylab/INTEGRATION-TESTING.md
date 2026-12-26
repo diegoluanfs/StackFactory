@@ -71,10 +71,11 @@ The live Console showed Email/Password enabled after the provider change; verify
 
 Na raiz, Windows, com Java, Android SDK/ADB, Python 3.12, Node.js e Firebase CLI
 já instalados, um AVD descartável, desbloqueado, sem usuário Firebase ativo
-no início e sem dados pessoais. Comece com rede ligada se usar `--live`.
+no início e sem dados pessoais. O AVD pode ficar fechado durante o build;
+quando solicitado, abra-o com rede ligada se usar `--live`.
 
 ```powershell
-py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live --wait-for-emulator 600
 ```
 
 O sinalizador confirma que o AVD é dedicado: a automação altera temporariamente
@@ -87,8 +88,11 @@ confira manualmente as configurações do emulador.
 Etapas:
 - Testes do orquestrador; validação técnica das duas descrições e artes, ícone,
   integridade PNG, dimensões, formato e comprimentos.
-- Homologação Debug/Release, lint, auditoria de manifestação mesclada, regressões
-  instrumentadas selecionadas; autenticação do APK instalado pelo SHA-256.
+- Homologação local Debug/Release, lint, auditoria de manifesto mesclado e dependências (sem AVD).
+- Conexão do AVD descartável, regressões instrumentadas selecionadas offline e
+  reinstalação explícita dos APKs de debug e instrumentação após a limpeza
+  do Gradle, conferência do pacote, versão, variante, runner e SHA-256 de ambos.
+  Não há desinstalação, limpeza de dados ou downgrade nesta reinstalação.
 - Laboratório Firebase Auth isolado `demo-stackfactory-account`, cinco cenários
   incluindo cadastro e retorno por e-mail, duplicidade, OAuth *simulado*,
   conversão e colisão. Nenhuma conta cloud criada por esta etapa.
@@ -120,3 +124,199 @@ evidência incompleta não é convertido em aprovação; `production_status` per
 `NOT_APPROVED`. O script não valida a estética das telas ou as páginas padrão e
 Bronze ao vivo. O próximo passo depois da automação é a revisão dos screenshots
 reais e das evidências dos consoles antes de gerar o AAB pelo Android Studio.
+
+### Acompanhamento visual do Release Gate
+
+A execução mostra barras de **etapas aprovadas** e, nas partidas temporizadas,
+progresso confirmado pelo dispositivo, tempo decorrido e tempo de jogo
+restante estimado. Em terminal interativo a linha é atualizada a cada
+segundo; se a saída for redirecionada, mantém atualizações periódicas
+legíveis. A fase Android mostra o subteste do script de compliance;
+o Auth Emulator exibe quantos dos cenários foram executados.
+
+O cronômetro da partida começa pelo marcador `TIMED_BEGIN`, não pelo início
+do ADB. Se os sinais param, o painel informa a espera, sem declarar aprovação.
+O tempo total de execução depende de Gradle, rede, emulador e intervenções:
+42 minutos de jogo em modo estendido são apenas a duração programada das
+partidas, não um prazo total. Os logs completos e o `summary.json` continuam
+sendo a evidência; a interface não substitui os verificadores de JUnit,
+duração, callbacks ou compliance.
+
+O build local não depende da conexão ADB. Após a aprovação local, a etapa
+`Conexao e preparacao do AVD` informa quando abrir o emulador descartável e
+mostra o limite de espera restante (300s por padrão; 30–900s configuráveis).
+Abra o AVD pelo Android Studio, desbloqueie e execute `adb devices -l`.
+Mantenha somente o AVD dedicado com estado `device`; o serial pode mudar
+entre sessões. O script espera o boot e confirma a identidade do AVD.
+Se a conexão cair durante testes, a falha original é preservada e a
+restauração da rede é tentada por até 45s de espera pelo mesmo AVD,
+sem reiniciar ou desconectar aparelhos automaticamente. Se não restaurar,
+confirme modo avião/Wi-Fi manualmente; a fase online não será iniciada.
+
+#### Teste rápido da instalação dos APKs existentes
+
+Se o Gradle removeu os APKs depois de `connectedDebugAndroidTest`, é possível
+validar somente a reinstalação e a integridade, sem recompilar ou abrir o app:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --apk-smoke
+```
+
+Use somente o AVD descartável. O comando desliga temporariamente a rede, instala
+os APKs debug existentes, confere versão, hashes e runner e restaura a rede.
+O resultado `APK_SMOKE_ONLY_PASSED` não equivale à aprovação da release e não
+substitui os testes do commit atual. Não combine com `--live` ou `--extended`.
+
+#### Diagnóstico isolado de estabilidade (ANR)
+
+Se a regressão longa falhar, investigue primeiro o ANR; não converta uma
+execução interrompida em aprovação. O orquestrador grava o hash de cada
+log de pausa/partida que efetivamente passou. Em falha, tenta coletar o
+último ANR, eventos `am_anr` e registros `data_app_anr` do StackFactory
+sem reiniciar ou alterar o AVD, antes da restauração da rede.
+
+**Sonda pré-ANR (APK de instrumentação, nunca release):** cada partida recebe
+um identificador de execução e um heartbeat da fila principal. Se a UI não
+responde por 2s, uma thread independente salva as pilhas Java da main, do
+teste e dos workers do jogo em dois arquivos privados e limitados (primeira
+amostra da espera mais recente e última amostra repetida). Nenhuma ação de
+recuperação ou alteração do motor é aplicada. A coleta do host verifica o
+AVD, o identificador, a presença da main, o fim do arquivo e registra SHA-256.
+Os arquivos não equivalem por si só a um ANR oficial; são evidência do
+bloqueio observado. Se o processo/AVD inteiro parar, a captura pode falhar.
+
+**Correção do bloqueio de renderização (24/12/2026):** as duas pilhas da
+execução `81f7d05086694991` registraram a main aguardando
+`SurfaceView.performSurfaceTransaction` durante a remoção do tabuleiro,
+enquanto `StackFactory-Board` estava preso em `Surface.nativeLockCanvas`.
+A arquitetura agora usa uma View comum e o Canvas fornecido pelo Android.
+O worker rasteriza bitmaps em resolução limitada, publica somente o quadro
+mais recente e nunca acessa uma Surface ou o Canvas da View. A main desenha
+o quadro e confirma a geração no RenderExchange. Desmontar/fallback cancela
+a geração sem esperar pelo worker; imagens já publicadas não são recicladas
+ou alteradas debaixo do HWUI.
+
+Em modo isolado, antes da partida, o gate executa teste de desmontagem com
+worker propositalmente bloqueado, 12 desmontagens/remontagens, teste físico
+de movimento/pausa/toque e dois testes de raster (pixels e propriedade de
+bitmaps). A homologação completa inclui as classes de renderização. Se o
+teste emitir um diagnóstico de tela inválida ou ficar 90s sem sinal
+`SF_AUTO`, termina a espera, coleta os arquivos e para somente o app do
+AVD dedicado verificado antes de restaurar a rede. Uma amostra de bloqueio
+de 10s ou mais também impede aprovação mesmo se o teste se recuperar.
+
+O orçamento de pixels e a simulação continuam dedicados, mas o compositor
+agora usa a janela normal. Resultados antigos de FPS por camada SurfaceView
+e comparações com referência95 não são diretamente comparáveis; valide
+pixels, estabilidade e métricas de quadro da janela na nova arquitetura
+antes de afirmar ganhos de desempenho.
+
+Antes de qualquer duração, o gate comprova a sonda em um teste controlado
+curto (sem partida, sem entrada e sem prolongar deliberadamente até um ANR).
+Ele recupera a pilha real da main aguardando um latch. APK de testes antigo
+ou captura indisponível interrompe o gate antes da partida longa. Compile
+os dois APKs no mesmo checkout após atualizar o código:
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+```
+
+Para repetir **somente** uma partida em AVD descartável com os APKs debug
+existentes, sem build adicional, Firebase ou anúncios:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --soak-only 1800
+```
+
+Antes da partida cronometrada, um teste curto também verifica a saída real
+da partida ativa, pausada, finalizada por perda de vidas e logo após reiniciar. O retorno usa o botão MENU do HUD (ou a ação
+da pausa, habilidade ou fim de jogo), confirma o diálogo quando aplicável
+e exige o menu principal visível. Não alterna a pausa para tentar sair.
+A duração atingida é separada da saída confirmada; ambas são obrigatórias
+para aprovação. O progresso exibe a fase de retorno e o relatório de falha
+registra o motivo exato do diagnóstico e a duração efetivamente informada,
+sem confundir o último heartbeat com o tempo final da partida.
+
+Para diagnosticar **somente** a navegação de saída (sem repetir sonda,
+testes do renderizador ou partidas com duração fixa), compile os dois
+APKs após atualizar o código e execute:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --exit-smoke
+```
+
+O `AlertDialog` usa uma janela Compose própria, por isso o título,
+cancelamento e confirmação exportam os IDs de acessibilidade nessa janela.
+O teste exige os três IDs antes de confirmar a saída, sem toque cego nem
+fallback de coordenadas. A tela de fim de jogo também exporta IDs distintos
+para título, reinício e retorno ao menu. Após o último toque, a automação
+aguarda 1,5 s, exige duas observações consistentes do controle acionável
+separadas por pelo menos 350 ms e só então toca uma vez. Se a saída falhar,
+não tenta sair por outro caminho para mascarar a falha. O terceiro cenário
+atinge o fim de jogo com toques físicos no tabuleiro (até 90 s por cenário),
+usando apenas uma observação de geometria do renderizador de debug para
+mirar erros e jogadas fora do centro. Pontuação, vidas e escudo continuam
+sendo alterados exclusivamente pelas regras normais do jogo. Cada toque
+é acompanhado por mudanças reais de pontuação, vidas ou escudo; três
+toques consecutivos sem confirmação reprovam o cenário. Quando surge a
+habilidade gratuita, o teste identifica um cartão acionável pelo título
+e pelos limites de seu controle, confirma o fechamento da escolha e só
+então retoma a partida. A mesma identificação é usada no soak. O console
+mostra seleção de habilidade, vidas, pontos e toques. O relatório exige
+perda de vidas observada, vidas finais iguais a zero e os controles reais
+da tela de fim de jogo. O quarto repete o fim de jogo, toca no
+botão de reinício e chama imediatamente a rotina de saída, reproduzindo a
+transição que pode ocorrer no término da partida cronometrada. A evidência `EXIT_SMOKE_ONLY_PASSED` aprova somente
+essa navegação nos quatro cenários; não substitui o soak nem o gate
+completo. O AVD continua isolado e a rede original é restaurada.
+
+Valores aceitos: 120, 600 ou 1800 segundos. Os APKs e o runner são
+reinstalados e verificados, o AVD fica isolado durante o teste e o
+estado da rede é restaurado. O resultado `SOAK_DIAGNOSTIC_ONLY_PASSED`
+não certifica o commit ou a release e não reaproveita automaticamente
+resultados anteriores. Preserve os logs do teste original para investigar
+falhas; se código ou APK mudar, a release requer nova homologação.
+
+#### Reaproveitar a homologação local após uma falha do AVD
+
+A etapa local imprime `Evidencia local aprovada:` com o caminho de um
+`.qualitylab/compliance-*/summary.json`. Guarde esse caminho. Se a execução
+posterior falhar, você pode repetir a partir da evidência local, sem repetir
+os dez subtestes locais:
+
+```powershell
+py -3.12 .\tools\qualitylab\release_gate.py --serial emulator-5554 --dedicated-emulator --live --extended --wait-for-emulator 600 --reuse-local-report "CAMINHO_DO_SUMMARY_LOCAL"
+```
+
+Substitua o marcador pelo caminho exato exibido no terminal, não pelo
+resumo consolidado release-gate. O relatório deve ser `LOCAL_ONLY_PASSED`,
+da mesma branch e commit, com os dez subtestes aprovados, o mesmo
+`google-services.json` e hashes dos APKs release, mapping, unitários e lint.
+Qualquer divergência exige nova homologação local. Os testes instrumentados,
+a jogabilidade e a integração continuam obrigatórios; reutilizar esse
+relatório não aprova a publicação.
+
+
+### Cobertura de pausas em partidas cronometradas
+
+A automação aguarda 1,5 s após a última ação física e verifica duas leituras
+consistentes do tabuleiro, pontuação e botão de pausa separadas por pelo menos
+350 ms, antes de pausar. Um fim de jogo ou escolha de habilidade **confirmados
+antes do reconhecimento da pausa** podem interromper a tentativa. Eles são
+registrados, não contam como ciclos aprovados e exigem nova tentativa.
+Desaparecimento inexplicado da tela, falha depois do reconhecimento da pausa,
+limites de 12 s e quatro interrupções consecutivas continuam reprovando.
+
+O limite acumulado é proporcional aos ciclos de pausa/retomada concluídos:
+máximo de 3 interrupções ou metade dos ciclos concluídos (arredondado para
+baixo), o que for maior. O mínimo de ciclos concluídos é 2, 4 e 14 para
+120, 600 e 1800 segundos, respectivamente. O verificador Python reconstrói a
+sequência de eventos, rejeita interrupções consecutivas excessivas e aplica a
+mesma regra de cobertura; nunca aprova duração incompleta ou ignora falha
+da instrumentação.
+
+O smoke de navegação e cada partida cronometrada executam primeiro o teste
+determinístico da política, com quatro interrupções separadas aceitas, quatro
+consecutivas rejeitadas e cobertura longa insuficiente rejeitada.
+A automação também imprime checkpoints persistentes (a cada minuto de
+jogabilidade observada) e os resultados de pausa no console.
